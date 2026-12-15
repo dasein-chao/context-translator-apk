@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,21 +21,21 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Show Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
-
       - name: Grant gradlew execute
         run: chmod +x ./gradlew
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/*.apk context-translator.apk
+
+      - name: Publish release with APK
+        uses: softprops/action-gh-release@v2
         with:
-          name: context-translator-apk
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 30
+          tag_name: latest
+          name: 语境翻译 APK
+          body: 自动编译的 APK，直接下载安装
+          files: context-translator.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
