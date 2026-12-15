@@ -19,7 +19,7 @@ val geminiApiKey: String =
 android {
   namespace = "io.github.pastdaking.rmblr"
   // The 2026 Compose BOM requires API 37 to compile against; the app still targets 36.
-  compileSdk { version = release(37) }
+  compileSdk = 37
 
   defaultConfig {
     applicationId = "io.github.pastdaking.rmblr"
