@@ -155,6 +155,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private var bubbleNotice by mutableStateOf<String?>(null)
     private var bubbleError by mutableStateOf<String?>(null)
     private var bubbleIntent by mutableStateOf("")
+    private var bubbleContext by mutableStateOf("")
+    private var bubbleDraft by mutableStateOf("")
+    private var bubbleRead by mutableStateOf("")
     private var bubbleSource by mutableStateOf("")
     private var bubblePerson by mutableStateOf("")
 
@@ -618,6 +621,8 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                     onDismiss = { dismissBubble() },
                     intentText = bubbleIntent,
                     personName = bubblePerson,
+                    hasExtra = bubbleContext.isNotBlank() || bubbleDraft.isNotBlank(),
+                    readText = bubbleRead,
                     onEditIntent = { editIntent() },
                     onRegenerate = { regenerate() }
                 )
@@ -677,6 +682,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleWorking = true
         bubbleOpen = true
         bubbleIntent = ""
+        bubbleContext = ""
+        bubbleDraft = ""
+        bubbleRead = ""
         bubbleSource = ""
         bubblePerson = ""
         expandWindow()
@@ -696,9 +704,12 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     /** 用 source 生成 3 条候选：先拉一次和网页共用的记忆，再把语境 + 意图拼进 prompt。 */
     private fun generate(source: String) {
         val intentNow = bubbleIntent
+        val contextNow = bubbleContext
+        val draftNow = bubbleDraft
         bubbleWorking = true
         bubbleNotice = null
         bubbleError = null
+        bubbleRead = ""
         bubbleReplies = emptyList()
         bubbleText = null
         val ctx = applicationContext
@@ -708,13 +719,14 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 runCatching { CloudMemory.refresh(ctx, prefs) }
                 val person = CloudMemory.currentName(ctx)
                 val mem = CloudMemory.memoryBlock(ctx)
-                person to Translator.translateReplies(source, prefs, mem, intentNow)
+                person to Translator.translateReplies(source, prefs, mem, intentNow, contextNow, draftNow)
             }
             bubblePerson = name
             bubbleWorking = false
             result
                 .onSuccess {
                     bubbleReplies = it.replies
+                    bubbleRead = it.read
                     bubbleText = it.raw
                 }
                 .onFailure { bubbleError = it.message ?: "这次没翻出来，再点一下试试。" }
@@ -732,8 +744,12 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
      *  所以点「我想表达的意思」弹一个小页面输入，回来立刻重生成。 */
     private fun editIntent() {
         haptic(12)
-        IntentPrompt.pending = { text ->
-            bubbleIntent = text
+        IntentPrompt.initial = IntentPrompt.Result(bubbleIntent, bubbleContext, bubbleDraft, bubblePerson)
+        IntentPrompt.pending = { res ->
+            bubbleIntent = res.intent
+            bubbleContext = res.context
+            bubbleDraft = res.draft
+            if (res.person.isNotBlank()) bubblePerson = res.person
             if (bubbleSource.isNotBlank()) generate(bubbleSource)
         }
         runCatching {
@@ -808,6 +824,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleNotice = null
         bubbleError = null
         bubbleIntent = ""
+        bubbleContext = ""
+        bubbleDraft = ""
+        bubbleRead = ""
         bubbleSource = ""
         bubblePerson = ""
         collapseWindow()

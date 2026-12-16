@@ -366,6 +366,8 @@ fun TranslationBubble(
     onDismiss: () -> Unit,
     intentText: String = "",
     personName: String = "",
+    hasExtra: Boolean = false,
+    readText: String = "",
     onEditIntent: () -> Unit = {},
     onRegenerate: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -417,8 +419,12 @@ fun TranslationBubble(
                         .padding(horizontal = 10.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = if (intentText.isBlank()) "＋ 我想表达的意思（点此填写）" else "意图：$intentText",
-                        color = if (intentText.isBlank()) TextMid else TextHigh,
+                        text = when {
+                            intentText.isBlank() && !hasExtra -> "＋ 我想表达的意思 / 补充上下文（点此填写）"
+                            intentText.isBlank() -> "已补充上下文/草稿（点此修改）"
+                            else -> "意图：$intentText" + (if (hasExtra) " · 已补充" else "")
+                        },
+                        color = if (intentText.isBlank() && !hasExtra) TextMid else TextHigh,
                         fontSize = 13.sp,
                         modifier = Modifier
                             .weight(1f)
@@ -438,6 +444,11 @@ fun TranslationBubble(
                     )
                 }
                 Box(modifier = Modifier.height(10.dp))
+            }
+
+            if (replies.isNotEmpty() && readText.isNotBlank()) {
+                Text("对方潜台词：$readText", color = TextMid, fontSize = 12.sp)
+                Box(modifier = Modifier.height(8.dp))
             }
 
             when {

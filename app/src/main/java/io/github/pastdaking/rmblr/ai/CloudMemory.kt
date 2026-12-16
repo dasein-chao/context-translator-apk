@@ -145,6 +145,39 @@ object CloudMemory {
         return runCatching { pickPerson(JSONObject(s))?.optString("name", "") ?: "" }.getOrDefault("")
     }
 
+    /** 记忆里所有聊天对象：名字 → 一句背景摘要（给「切换对象」列表用）。 */
+    fun peopleList(ctx: Context): List<Pair<String, String>> {
+        val s = cache(ctx).getString(K_SNAP, null) ?: return emptyList()
+        return runCatching {
+            val people = JSONObject(s).optJSONArray("people") ?: return@runCatching emptyList()
+            val out = ArrayList<Pair<String, String>>(people.length())
+            for (i in 0 until people.length()) {
+                val p = people.optJSONObject(i) ?: continue
+                val name = p.optString("name", "").trim()
+                if (name.isBlank()) continue
+                val summary = listOf(p.optString("address", ""), p.optString("notes", ""))
+                    .filter { it.isNotBlank() }.joinToString("；").take(28)
+                out.add(name to summary)
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    /** 切换当前聊天对象（和网页的「当前对象」是同一个），写回云端/仓库并更新缓存。 */
+    suspend fun setCurrent(ctx: Context, prefs: PreferencesManager, name: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (name.isBlank()) return@withContext false
+            runCatching {
+                val snap = cache(ctx).getString(K_SNAP, null)?.let { JSONObject(it) } ?: JSONObject()
+                snap.put("current", name)
+                val savedAt = System.currentTimeMillis()
+                snap.put("savedAt", savedAt)
+                if (!snap.has("v")) snap.put("v", 1)
+                cache(ctx).edit().putString(K_SNAP, snap.toString()).apply()
+                push(ctx, prefs, snap, savedAt)
+            }.getOrDefault(false)
+        }
+
     private fun pickPerson(snap: JSONObject): JSONObject? {
         val people = snap.optJSONArray("people") ?: return null
         val cur = snap.optString("current", "")

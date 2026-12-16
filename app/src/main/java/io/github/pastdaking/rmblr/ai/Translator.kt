@@ -23,7 +23,7 @@ object Translator {
     )
 
     /** 一次翻译的结果：结构化候选 + 供复制/兜底显示的整段文本。 */
-    data class ReplySet(val replies: List<Reply>, val raw: String)
+    data class ReplySet(val replies: List<Reply>, val raw: String, val read: String = "")
 
     private val systemPrompt = """你是一名「社交语境地道翻译助手」，专为跨语言聊天设计。目标不是逐字翻译，而是让母语者读起来自然、得体、符合当前关系分寸。
 
@@ -46,21 +46,32 @@ object Translator {
 
 严格输出 JSON，不要任何 JSON 以外的文字：
 {
+  "read": "对方潜台词 + 我该用的分寸（一句中文，≤40字）",
   "replies": [
     {"style":"风格标签","recommended":true,"en":"英文回复","zh":"中文回译","tip":"地道点拨"},
     ... 共 3 条，恰好一条 recommended 为 true ...
   ]
 }"""
 
-    /** 把共用记忆（对象背景+最近对话）和用户想表达的意思拼进系统提示；都没有就原样返回。 */
-    private fun buildPrompt(memoryBlock: String, intent: String): String {
-        if (memoryBlock.isBlank() && intent.isBlank()) return systemPrompt
+    /** 把共用记忆（对象背景+最近对话）和用户补充的信息拼进系统提示；都没有就原样返回。 */
+    private fun buildPrompt(memoryBlock: String, intent: String, context: String = "", draft: String = ""): String {
+        if (memoryBlock.isBlank() && intent.isBlank() && context.isBlank() && draft.isBlank()) return systemPrompt
         val sb = StringBuilder(systemPrompt)
         if (memoryBlock.isNotBlank()) sb.append("\n\n").append(memoryBlock)
+        if (context.isNotBlank()) sb.append("\n\n【补充上下文（对方前面说了什么 / 背景，参考用）】\n").append(context)
+        if (draft.isNotBlank()) sb.append("\n\n【用户已经写的英文草稿（先纠错，再润色成自然地道的版本；别改掉他的原意）】\n").append(draft)
         if (intent.isNotBlank()) sb.append("\n\n【用户想表达的意思（按这个意思来，别偏）】\n").append(intent)
         sb.append("\n\n仍然只输出上面要求的 JSON，不要输出任何别的文字。")
         return sb.toString()
     }
+
+    /** 从模型输出里取潜台词/分寸提示；没有就是空串。 */
+    private fun parseRead(raw: String): String = runCatching {
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        if (start < 0 || end <= start) return@runCatching ""
+        org.json.JSONObject(raw.substring(start, end + 1)).optString("read", "").trim()
+    }.getOrDefault("")
 
     /** 把模型返回的 JSON 格式化成气泡里可读的文本。 */
     private fun format(raw: String): String = try {
@@ -114,11 +125,13 @@ object Translator {
         text: String,
         prefs: PreferencesManager,
         memoryBlock: String = "",
-        intent: String = ""
+        intent: String = "",
+        context: String = "",
+        draft: String = ""
     ): Result<ReplySet> {
         val source = text.trim()
         if (source.isEmpty()) return Result.failure(IllegalStateException("Nothing to translate. Copy some text first."))
-        val prompt = buildPrompt(memoryBlock, intent)
+        val prompt = buildPrompt(memoryBlock, intent, context, draft)
 
         val call: suspend (String) -> Result<String> = { p ->
             if (prefs.getTextProvider() == TextProvider.GEMINI) {
@@ -140,7 +153,7 @@ object Translator {
         }
         return call(prompt).mapCatching { raw ->
             val replies = parseReplies(raw)
-            ReplySet(replies = replies, raw = if (replies.isNotEmpty()) format(raw) else raw)
+            ReplySet(replies = replies, raw = if (replies.isNotEmpty()) format(raw) else raw, read = parseRead(raw))
         }
     }
 
