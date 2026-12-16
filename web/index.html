@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>语境翻译 · 地道聊天助手</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="./corpus.js"></script>
+<style>
+  :root{
+    --bg:#f4f5f9; --card:#fff; --ink:#1c1c28; --sub:#6b6b7b; --line:#e8e8f0;
+    --brand:#6d5efc; --brand-soft:#efedff; --ok:#0e9f6e; --warn:#e8590c;
+    --shadow:0 6px 24px rgba(30,30,80,.07);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.55;padding-bottom:40px}
+  .wrap{max-width:680px;margin:0 auto;padding:0 16px}
+  header{display:flex;align-items:center;justify-content:space-between;padding:20px 0 12px}
+  .brand{display:flex;align-items:center;gap:10px}
+  .logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#6d5efc,#a78bfa);
+    color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700}
+  .brand h1{font-size:17px;margin:0;font-weight:700}
+  .brand p{font-size:11px;margin:0;color:var(--sub)}
+  .icon-btn{border:1px solid var(--line);background:#fff;border-radius:10px;width:38px;height:38px;
+    font-size:18px;cursor:pointer;color:var(--sub)}
+  .card{background:var(--card);border-radius:16px;padding:16px;box-shadow:var(--shadow);margin-bottom:14px}
+  .label{font-size:12px;font-weight:600;color:var(--sub);margin-bottom:8px;display:flex;
+    align-items:center;justify-content:space-between}
+  .label .hint{font-weight:400;color:#a0a0ae}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;
+    font-size:13px;cursor:pointer;color:var(--sub);transition:.15s}
+  .chip.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);font-weight:600}
+  textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;
+    font-family:inherit;resize:vertical;background:#fbfbfe;color:var(--ink);line-height:1.5}
+  textarea:focus{outline:none;border-color:var(--brand);background:#fff}
+  .field{margin-bottom:16px}
+  .field:last-child{margin-bottom:0}
+  .draft-toggle{font-size:12px;color:var(--brand);cursor:pointer}
+  .draft-box{display:none;margin-top:8px}
+  .draft-box.show{display:block}
+  .go{width:100%;border:none;border-radius:14px;padding:15px;font-size:16px;font-weight:700;
+    color:#fff;background:linear-gradient(135deg,#6d5efc,#8b7dff);cursor:pointer;
+    box-shadow:0 8px 20px rgba(109,94,252,.28)}
+  .go:disabled{opacity:.6;cursor:default}
+  .status{text-align:center;color:var(--sub);font-size:13px;padding:4px 0}
+  .err{background:#fff1f0;border:1px solid #ffccc7;color:#a8071a;border-radius:12px;
+    padding:12px;font-size:13px;margin-bottom:14px}
+  .result{margin-top:4px}
+  .block{margin-bottom:14px}
+  .block-t{font-size:12px;font-weight:700;color:var(--brand);letter-spacing:.3px;margin-bottom:6px;
+    display:flex;align-items:center;gap:6px}
+  .subtext{background:var(--brand-soft);border-radius:12px;padding:12px;font-size:14px;color:#3b3268}
+  .reply{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;position:relative}
+  .reply.best{border-color:var(--brand);background:linear-gradient(180deg,#faf9ff,#fff)}
+  .style-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;
+    border-radius:999px;padding:3px 10px;background:#f0f0f6;color:var(--sub);margin-bottom:10px}
+  .best .style-badge{background:var(--brand);color:#fff}
+  .en{font-size:16px;font-weight:600;line-height:1.45;word-break:break-word}
+  .zh{font-size:13px;color:var(--sub);margin-top:6px;word-break:break-word}
+  .tip{font-size:12px;color:#8a6d3b;background:#fffbe6;border-radius:8px;padding:8px 10px;margin-top:10px}
+  .copy{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 12px;
+    font-size:12px;cursor:pointer;color:var(--brand);font-weight:600}
+  .copy:active{background:var(--brand-soft)}
+  .reply-head{display:flex;align-items:center;justify-content:space-between}
+  .culture{background:#f6ffed;border:1px solid #b7eb8f;border-radius:12px;padding:12px;font-size:13px;color:#3f6600}
+  .empty{text-align:center;color:#a0a0ae;padding:40px 20px;font-size:14px}
+  /* 抽屉 */
+  .mask{position:fixed;inset:0;background:rgba(20,20,40,.4);z-index:50;display:none}
+  .mask.show{display:block}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,92vw);background:#fff;z-index:51;
+    transform:translateX(100%);transition:.25s;overflow-y:auto;padding:20px}
+  .drawer.show{transform:translateX(0)}
+  .drawer h2{font-size:17px;margin:0 0 4px}
+  .drawer .close{float:right;border:none;background:none;font-size:22px;cursor:pointer;color:var(--sub)}
+  .drawer .desc{font-size:12px;color:var(--sub);margin-bottom:18px}
+  .seg{display:flex;background:#f0f0f6;border-radius:10px;padding:3px;margin-bottom:16px}
+  .seg button{flex:1;border:none;background:none;padding:9px;border-radius:8px;font-size:13px;
+    cursor:pointer;color:var(--sub);font-weight:600}
+  .seg button.on{background:#fff;color:var(--brand);box-shadow:0 2px 8px rgba(0,0,0,.06)}
+  .mini{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;
+    margin-bottom:10px;font-family:inherit}
+  .mini:focus{outline:none;border-color:var(--brand)}
+  .add-btn{width:100%;border:none;background:var(--brand);color:#fff;border-radius:10px;padding:11px;
+    font-weight:600;cursor:pointer;font-size:14px}
+  .corpus-item{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px}
+  .corpus-item .x{float:right;color:var(--warn);cursor:pointer;font-weight:700}
+  .count{font-size:12px;color:var(--sub);margin:8px 0}
+  .divider{height:1px;background:var(--line);margin:18px 0}
+  .note{font-size:11px;color:#999;line-height:1.6}
+  .status.bad{color:#c0392b;font-weight:600}
+  .status.ok{color:#237804}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);background:#2b2b33;color:#fff;
+    font-size:13px;padding:11px 16px;border-radius:12px;z-index:99;max-width:86vw;text-align:center;
+    line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.22);opacity:0;transition:.2s;pointer-events:none}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast.ok{background:#237804}
+  .toast.bad{background:#a8071a}
+  .key-status{font-size:12px;margin:8px 0 10px;line-height:1.6;color:var(--sub);word-break:break-word}
+  .key-status.ok{color:#237804;font-weight:600}
+  .key-status.bad{color:#a8071a;font-weight:600}
+  .add-btn:disabled{opacity:.6;cursor:default}
+  .person-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .person-bar .chip.on{background:#e6f7f1;border-color:var(--ok);color:var(--ok)}
+  .person-add{border:1px dashed var(--brand);color:var(--brand);background:#fff;border-radius:999px;
+    padding:7px 13px;font-size:13px;cursor:pointer}
+  .fav{border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 12px;
+    font-size:12px;cursor:pointer;color:var(--sub);font-weight:600}
+  .fav.on{background:#fff7e6;border-color:#ffc069;color:#d46b08}
+  .hist-item{border-left:2px solid var(--brand-soft);padding:6px 0 6px 10px;margin-bottom:8px;font-size:12px;color:var(--sub)}
+  .hist-item b{color:var(--ink);font-weight:600}
+  .fav-item{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px}
+  .fav-item .en{font-size:13px;font-weight:600}
+  .mem-stat{font-size:12px;color:var(--sub);margin:10px 0;line-height:1.8}
+  .btn-row{display:flex;gap:8px;margin-top:10px}
+  .btn-row button{flex:1;border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px;
+    font-size:13px;cursor:pointer;color:var(--ink);font-weight:600}
+  .btn-row .danger{color:var(--warn)}
+  .edit-panel{border:1px solid var(--brand);border-radius:12px;padding:12px;margin-bottom:12px;background:#faf9ff}
+  .edit-panel textarea{margin:6px 0 10px;min-height:110px}
+  .save-btn{width:100%;border:none;background:var(--brand);color:#fff;border-radius:10px;padding:10px;font-weight:600;cursor:pointer}
+  .sync-row{margin:6px 0 2px}
+  .sync-tag{display:inline-block;font-size:12px;padding:4px 10px;border-radius:999px;background:#f2f3f7;color:var(--sub)}
+  .sync-tag.ok{background:#e6f7f1;color:#237804}
+  .sync-tag.busy{background:#fff7e6;color:#d46b08}
+  .sync-tag.bad{background:#fff1f0;color:#a8071a;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">译</div>
+      <div><h1>语境翻译</h1><p>地道聊天助手 · 懂上下文和分寸</p></div>
+    </div>
+    <button class="icon-btn" id="settingsBtn" title="设置与语料库">⚙</button>
+  </header>
+
+  <div id="errBox"></div>
+
+  <div class="card">
+    <div class="field">
+      <div class="label">聊天对象 <span class="hint">固定一个人，AI 自动记住你们的语气和上下文</span></div>
+      <div class="person-bar" id="personBar"></div>
+    </div>
+    <div class="field">
+      <div class="label">对方发的消息 / 聊天上下文 <span class="draft-toggle" id="ocrBtn">传截图识别</span> · <span class="draft-toggle" id="pasteBtn">从剪贴板粘贴</span></div>
+      <textarea id="context" rows="3" placeholder="粘贴对方刚发的英文消息，可多行贴好几条…"></textarea>
+      <input type="file" id="ocrFile" accept="image/*" style="display:none">
+    </div>
+    <div class="field">
+      <div class="label">我想表达的意思 <span class="hint">中文写大意即可</span></div>
+      <textarea id="intent" rows="2" placeholder="例：不要太想我 / 不打扰你复习了，加油"></textarea>
+    </div>
+    <div class="field">
+      <div class="label">我写的英文草稿（可选）<span class="draft-toggle" id="draftToggle">+ 添加，让 AI 帮我纠错</span></div>
+      <div class="draft-box" id="draftBox">
+        <textarea id="draft" rows="2" placeholder="填你自己的英文草稿，AI 会诊断地道问题再给修正版"></textarea>
+      </div>
+    </div>
+    <button class="go" id="goBtn">生成地道回复</button>
+    <div class="status" id="status"></div>
+    <div class="sync-row" style="margin-top:8px"><span id="syncTag" class="sync-tag">云端备份准备中…</span></div>
+  </div>
+
+  <div id="result"></div>
+  <div class="card" id="draftCard">
+    <div class="label">草稿箱 <span class="hint" id="draftCount">攒多条回复，逐条复制</span></div>
+    <div id="draftList"></div>
+    <div class="btn-row" style="margin-top:6px">
+      <button id="draftCopyAll">复制全部</button>
+      <button id="draftClear" class="danger">清空草稿</button>
+    </div>
+  </div>
+  <div class="card" id="refineCard" style="display:none">
+    <div class="label">继续调整 <span class="hint">不满意就说哪里改，或拼组合：如"用第1条开头+第3条结尾"</span></div>
+    <textarea id="refineInput" rows="2" placeholder="例：再俏皮一点 / 第一条太长了 / 用第2条的前半句加第1条的结尾"></textarea>
+    <div class="btn-row" style="margin-top:8px">
+      <button id="refineBtn" style="background:var(--brand);color:#fff;border-color:var(--brand)">按我的意思再改</button>
+      <button id="regenBtn">重新生成3条</button>
+    </div>
+    <div class="btn-row" style="margin-top:8px">
+      <button id="nextRoundBtn">开始下一句（存当前、清空输入）</button>
+    </div>
+    <div class="status" id="refineStatus"></div>
+  </div>
+  <div class="empty" id="empty">填好上面的内容，点「生成地道回复」<br>会给你 3 条不同分寸的地道英文回复</div>
+</div>
+
+<div class="mask" id="mask"></div>
+<div class="drawer" id="drawer">
+  <button class="close" id="closeDrawer">×</button>
+  <h2>设置与语料库</h2>
+  <div class="desc">语料库是地道表达的积累，会自动注入到每次翻译中</div>
+
+  <div class="seg">
+    <button id="segKeyless" class="on">免密钥（推荐）</button>
+    <button id="segKey">填自己的 key</button>
+  </div>
+
+  <div id="keylessInfo" class="note" style="margin-bottom:16px">
+    当前使用平台模型，打开就能用，不用填任何 key。模型：
+    <select class="mini" id="modelSelect" style="margin:8px 0 0"></select>
+  </div>
+
+  <div id="keyInfo" style="display:none">
+    <input class="mini" id="apiBase" placeholder="API 地址，如 https://api.deepseek.com/v1">
+    <input class="mini" id="apiKey" type="password" placeholder="API Key（只存本机浏览器）" autocomplete="off">
+    <input class="mini" id="apiModel" placeholder="模型名，如 deepseek-chat">
+    <button class="add-btn" id="testKeyBtn" style="background:#fff;color:var(--brand);border:1px solid var(--brand);margin-bottom:4px">保存并测试连接</button>
+    <div class="key-status" id="keyStatus"></div>
+    <div class="note" style="margin-bottom:10px">兼容 OpenAI 格式的服务都能用。地址和模型已给 DeepSeek 默认值，一般只要粘 Key。只存本机，不上传。</div>
+  </div>
+
+  <div class="divider"></div>
+  <h2 style="font-size:15px">自定义语料库</h2>
+  <div class="count" id="corpusCount"></div>
+  <input class="mini" id="newExpr" placeholder="表达/俚语，如：hit it off">
+  <input class="mini" id="newMeaning" placeholder="中文意思，如：一见如故、很合拍">
+  <input class="mini" id="newUsage" placeholder="用法/语境（可留空）">
+  <button class="add-btn" id="addCorpus">加入语料库</button>
+  <div id="customList" style="margin-top:14px"></div>
+
+  <div class="divider"></div>
+  <h2 style="font-size:15px">记忆管理</h2>
+  <div class="mem-stat" id="memStat"></div>
+  <div class="btn-row">
+    <button id="exportBtn">导出备份</button>
+    <button id="importBtn">导入备份</button>
+    <button id="clearBtn" class="danger">清空记忆</button>
+  </div>
+  <input type="file" id="importFile" accept="application/json" style="display:none">
+  <div id="histBox" style="margin-top:16px"></div>
+  <div class="divider"></div>
+  <h2 style="font-size:15px">备份存到 GitHub 私有仓库（推荐）</h2>
+  <input class="mini" id="ghRepo" placeholder="仓库：用户名/仓库名" autocomplete="off">
+  <input class="mini" id="ghToken" type="password" placeholder="GitHub Token（只存本机，不上传）" autocomplete="off">
+  <button class="add-btn" id="ghSaveBtn" style="background:#fff;color:var(--brand);border:1px solid var(--brand)">保存并测试 GitHub 备份</button>
+  <div class="key-status" id="ghStatus"></div>
+  <div class="note" style="margin-bottom:10px">填了就用它当主存储：每次改动直接提交到你私有仓库的 latest.json，git 历史就是版本历史；打开页面从仓库拉回。Token 用 fine-grained PAT，只给这一个仓库 Contents 读写。不填则用内置云端表兜底。</div>
+
+  <div class="divider"></div>
+  <div class="note">记忆、草稿、语料和输入框内容都会自动备份，换设备或清缓存后打开页面会自动恢复（API Key、GitHub Token 只留在本机，不上传）。也可以随时「导出备份」存一份 JSON 到本地。</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var C = window.Corpus;
+
+  // 云 SDK 配置（publicConfig，可放前端）
+  var PUB = {
+    endpoint: 'https://context-translator-41232.app.workbuddy.host',
+    oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
+    publishableKey: 'wbpk_9TNppRKsHHdWqmJ0Ym7Q7R_Vdk4USy3s3Wyf2em61fCjEIaRi0JCXtf'
+  };
+  var cloud = null, models = [], currentModel = '';
+  // GitHub 私有仓库直连（主存储；填了 Token 就走它）
+  var GH_DEFAULT_REPO = 'dasein-chao/context-translator-data';
+  var GH_BRANCH = 'main';
+  var ghState = { repo: '', sha: null };
+  // 云备份状态
+  var SYNC_SLOT = 'default';
+  var syncReady = false, syncTimer = null, syncBusy = false, syncDirty = false, syncFailToasted = false;
+  var controller = null;
+  var lastResult = null, lastPrompt = '';   // 保存上一轮，用于反复迭代
+  var drafts = loadLS('ct_drafts', []);     // 草稿箱：[{en, zh, ts}]
+
+  // ---------- 本地设置 ----------
+  function loadLS(k, d){ try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } }
+  // 每次本地写入都记录时间，并排队做云备份
+  function saveLS(k, v){
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){}
+    if (k === 'ct_saved_at') return;
+    try { localStorage.setItem('ct_saved_at', String(Date.now())); } catch(e){}
+    if (typeof scheduleCloudSave === 'function') scheduleCloudSave();
+  }
+  var settings = loadLS('ct_settings', { mode:'keyless', apiBase:'', apiKey:'', apiModel:'' });
+  var customCorpus = loadLS('ct_corpus', []);
+  var people = loadLS('ct_people', []);          // [{name, relation, address, notes, history:[], favs:[]}]
+  var currentPerson = loadLS('ct_current', '');  // 当前对象名字
+
+  // 数据保护：主键空但影子键有 → 自动恢复。双写，降低丢失概率。
+  (function recover(){
+    try {
+      if ((!people || !people.length)){
+        var shadow = JSON.parse(localStorage.getItem('ct_people_shadow') || 'null');
+        if (shadow && shadow.length){ people = shadow; currentPerson = localStorage.getItem('ct_current_shadow') || ''; }
+      }
+    } catch(e){}
+  })();
+
+  // ---------- 记忆：聊天对象 ----------
+  function person(){ return people.find(function(p){ return p.name === currentPerson; }) || null; }
+  function savePeople(){
+    saveLS('ct_people', people); saveLS('ct_current', currentPerson);
+    saveLS('ct_people_shadow', people); saveLS('ct_current_shadow', currentPerson); // 影子备份
+  }
+
+  function renderPeople(){
+    var box = $('personBar'); box.innerHTML = '';
+    people.forEach(function(p){
+      var b = document.createElement('button');
+      b.className = 'chip' + (p.name === currentPerson ? ' on' : '');
+      b.textContent = p.name;
+      b.onclick = function(){ selectPerson(p.name); };
+      box.appendChild(b);
+    });
+    var add = document.createElement('button');
+    add.className = 'person-add'; add.textContent = '+ 新建对象';
+    add.onclick = newPerson;
+    box.appendChild(add);
+  }
+
+  function selectPerson(name){
+    currentPerson = name;
+    saveLS('ct_current', currentPerson);
+    renderPeople(); renderMemoryPanel();
+  }
+
+  function newPerson(){
+    var name = prompt('给这个聊天对象起个名字（如：Ate / 小明）：');
+    if (!name) return;
+    name = name.trim();
+    if (!name) return;
+    if (!people.find(function(p){ return p.name === name; })){
+      var notes = prompt('这个人的背景（可留空）。例子：\n菲律宾语伴，互称姐弟，有好感拉扯\n普通同学，在备考法语和英语\n——AI 会据此自动判断该用什么语气：') || '';
+      people.push({ name:name, address:'', notes:notes.trim(), history:[], favs:[] });
+      savePeople();
+    }
+    selectPerson(name);
+  }
+
+  function syncRelationChips(){} // 保留空函数，兼容旧调用
+
+  // ---------- 云备份：记忆/草稿/语料/输入自动存云端，换设备或清缓存打开即自动恢复 ----------
+  function fmtHM(ts){ var d = new Date(ts); return ('0'+d.getHours()).slice(-2) + ':' + ('0'+d.getMinutes()).slice(-2); }
+  function setSyncTag(text, cls){
+    var t = $('syncTag'); if (!t) return;
+    t.textContent = text;
+    t.className = 'sync-tag' + (cls ? ' ' + cls : '');
+    if (cls !== 'bad') t.onclick = null;
+  }
+  function localSavedAt(){ var n = +(localStorage.getItem('ct_saved_at') || 0); return isFinite(n) ? n : 0; }
+  function hasLocalData(){ return !!(people.length || drafts.length || customCorpus.length || currentPerson); }
+  function buildSnapshot(){
+    return {
+      v: 1, savedAt: Date.now(),
+      people: people, current: currentPerson, corpus: customCorpus, drafts: drafts,
+      inputs: loadLS('ct_inputs', {}),
+      settings: { mode: settings.mode || 'keyless', apiBase: settings.apiBase || '', apiModel: settings.apiModel || '', model: settings.model || '' }
+    };
+  }
+  // 把快照写回本机存储 + 刷新界面（不触发再上传）
+  function applySnapshot(d){
+    try {
+      if (Array.isArray(d.people)){
+        people = d.people.map(function(p){ p = p || {}; p.history = p.history || []; p.favs = p.favs || []; return p; });
+      }
+      if (typeof d.current === 'string') currentPerson = d.current;
+      if (Array.isArray(d.corpus)) customCorpus = d.corpus;
+      if (Array.isArray(d.drafts)) drafts = d.drafts;
+      if (d.inputs && typeof d.inputs === 'object') localStorage.setItem('ct_inputs', JSON.stringify(d.inputs));
+      if (d.settings && typeof d.settings === 'object'){
+        ['mode','apiBase','apiModel','model'].forEach(function(k){ if (typeof d.settings[k] === 'string') settings[k] = d.settings[k]; });
+      }
+      if (currentPerson && !people.find(function(p){ return p.name === currentPerson; })) currentPerson = people.length ? people[0].name : '';
+      localStorage.setItem('ct_people', JSON.stringify(people));
+      localStorage.setItem('ct_people_shadow', JSON.stringify(people));
+      localStorage.setItem('ct_current', JSON.stringify(currentPerson));
+      localStorage.setItem('ct_current_shadow', JSON.stringify(currentPerson));
+      localStorage.setItem('ct_corpus', JSON.stringify(customCorpus));
+      localStorage.setItem('ct_drafts', JSON.stringify(drafts));
+      localStorage.setItem('ct_settings', JSON.stringify(settings));
+      fillInputs();
+      renderPeople(); renderMemoryPanel(); renderCustom(); renderDrafts();
+      if ($('apiBase')){ $('apiBase').value = settings.apiBase || ''; $('apiModel').value = settings.apiModel || ''; $('apiKey').value = settings.apiKey || ''; }
+      setModeUI(settings.mode || 'keyless');
+    } catch(e){}
+  }
+  // 同名的同一个对象：字段互补，历史/收藏取并集，不丢任何一边
+  function mergePerson(a, b){
+    b = b || {};
+    var out = JSON.parse(JSON.stringify(a || {}));
+    out.history = out.history || []; out.favs = out.favs || [];
+    if (!out.notes && b.notes) out.notes = b.notes;
+    if (!out.address && b.address) out.address = b.address;
+    var hs = {}, hist = [];
+    out.history.concat(b.history || []).forEach(function(h){
+      if (!h) return;
+      var k = String(h.them || '') + '\u0001' + String(h.mine || '') + '\u0001' + String(h.ts || '');
+      if (hs[k]) return; hs[k] = 1; hist.push(h);
+    });
+    hist.sort(function(x, y){ return (x.ts || 0) - (y.ts || 0); });
+    if (hist.length > 30) hist = hist.slice(-30);
+    out.history = hist;
+    var fs = {}, favs = [];
+    out.favs.concat(b.favs || []).forEach(function(f){ if (f == null || fs[f]) return; fs[f] = 1; favs.push(f); });
+    out.favs = favs;
+    return out;
+  }
+  // 本机还有没推上云的改动，且云端也有 → 按名字/内容合并，两边都不丢
+  function mergeSnapshots(localSnap, remote){
+    var idx = {}, outPeople = [];
+    (localSnap.people || []).concat(remote.people || []).forEach(function(p){
+      if (!p || !p.name) return;
+      if (idx[p.name] != null) outPeople[idx[p.name]] = mergePerson(outPeople[idx[p.name]], p);
+      else { idx[p.name] = outPeople.length; outPeople.push(JSON.parse(JSON.stringify(p))); }
+    });
+    var expr = {}, outCorpus = [];
+    (localSnap.corpus || []).concat(remote.corpus || []).forEach(function(x){
+      if (!x || !x.expr || expr[x.expr]) return; expr[x.expr] = 1; outCorpus.push(x);
+    });
+    var en = {}, outDrafts = [];
+    (localSnap.drafts || []).concat(remote.drafts || []).forEach(function(x){
+      if (!x || !x.en || en[x.en]) return; en[x.en] = 1; outDrafts.push(x);
+    });
+    var li = localSnap.inputs || {}, ri = remote.inputs || {};
+    var mergedInputs = {};
+    ['context','intent','draft'].forEach(function(k){ if (li[k]) mergedInputs[k] = li[k]; else if (ri[k]) mergedInputs[k] = ri[k]; });
+    var cur = localSnap.current && outPeople.some(function(p){ return p.name === localSnap.current; })
+      ? localSnap.current
+      : (remote.current && outPeople.some(function(p){ return p.name === remote.current; }) ? remote.current : (outPeople[0] ? outPeople[0].name : ''));
+    var merged = buildSnapshot();
+    merged.people = outPeople; merged.current = cur; merged.corpus = outCorpus; merged.drafts = outDrafts; merged.inputs = mergedInputs;
+    merged.savedAt = Date.now();
+    return merged;
+  }
+  // ---------- GitHub 私有仓库直连（有 Token 时优先；Token 只存本机 localStorage，绝不进快照） ----------
+  function ghRepo(){ return String(settings.ghRepo || GH_DEFAULT_REPO).trim(); }
+  function ghToken(){ return String(settings.ghToken || '').trim(); }
+  function useGithub(){ return !!(ghToken() && ghRepo()); }
+  function b64enc(str){
+    var bytes = new TextEncoder().encode(str), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  function b64dec(b64){
+    var bin = atob(String(b64 || '').replace(/\s+/g, ''));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  function ghHeaders(extra){
+    var h = {
+      'Authorization': 'Bearer ' + ghToken(),
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+    if (extra) Object.keys(extra).forEach(function(k){ h[k] = extra[k]; });
+    return h;
+  }
+  function ghErrText(status){
+    if (status === 401) return 'Token 无效或过期（401）';
+    if (status === 403) return 'Token 没权限或被限流（403）：确认它对这个仓库有 Contents 读写';
+    if (status === 404) return '找不到仓库 ' + ghRepo() + '，或 Token 没给这个仓库权限（404）';
+    if (status === 409 || status === 422) return '仓库里的版本变了，正在重试（' + status + '）';
+    return 'GitHub 返回 ' + status;
+  }
+  async function ghFetchLatest(){
+    if (ghState.repo !== ghRepo()){ ghState.repo = ghRepo(); ghState.sha = null; }
+    var r = await fetch('https://api.github.com/repos/' + ghRepo() + '/contents/latest.json?ref=' + GH_BRANCH + '&t=' + Date.now(), {
+      headers: ghHeaders(), cache: 'no-store'
+    });
+    if (r.status === 404){
+      // 分不清是「仓库没权限」还是「文件还没建」：查仓库本身
+      var rr = await fetch('https://api.github.com/repos/' + ghRepo() + '?t=' + Date.now(), { headers: ghHeaders(), cache: 'no-store' });
+      if (!rr.ok) throw new Error(ghErrText(rr.status));
+      ghState.sha = null;
+      return null;
+    }
+    if (!r.ok) throw new Error(ghErrText(r.status));
+    var j = await r.json();
+    ghState.sha = j.sha || null;
+    try { var wrap = JSON.parse(b64dec(j.content)); return wrap.data || wrap; } catch(e){ return null; }
+  }
+  /** 提交 latest.json；遇到版本冲突（409/422）就拉最新合并后重推。返回实际推送的 savedAt。 */
+  async function ghPushSnapshot(snap){
+    if (ghState.repo !== ghRepo()){ ghState.repo = ghRepo(); ghState.sha = null; }
+    if (ghState.sha === null){ await ghFetchLatest(); }
+    for (var attempt = 0; attempt < 3; attempt++){
+      var body = {
+        message: 'sync: ' + new Date(snap.savedAt).toISOString(),
+        content: b64enc(JSON.stringify({ savedAt: snap.savedAt, updatedAt: new Date(snap.savedAt).toISOString(), data: snap })),
+        branch: GH_BRANCH
+      };
+      if (ghState.sha) body.sha = ghState.sha;
+      var r = await fetch('https://api.github.com/repos/' + ghRepo() + '/contents/latest.json', {
+        method: 'PUT', headers: ghHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body), cache: 'no-store'
+      });
+      if (r.status === 409 || r.status === 422){
+        // 别处（另一台设备/上次提交）更新了：先合并再推，两边都不丢
+        var remote = await ghFetchLatest();
+        if (remote && remote.savedAt){
+          snap = mergeSnapshots(buildSnapshot(), remote);
+          applySnapshot(snap);
+        }
+        continue;
+      }
+      if (!r.ok) throw new Error(ghErrText(r.status));
+      var j = await r.json();
+      if (j && j.content && j.content.sha) ghState.sha = j.content.sha;
+      return snap.savedAt;
+    }
+    throw new Error('GitHub 版本冲突重试几次仍失败，点状态条再来');
+  }
+
+  function scheduleCloudSave(){
+    if (!syncReady) return;
+    if (syncTimer) clearTimeout(syncTimer);
+    setSyncTag(useGithub() ? '有改动，正在提交 GitHub…' : '有改动，正在存云端…', 'busy');
+    syncTimer = setTimeout(function(){ syncTimer = null; pushCloudSnapshot(); }, 1200);
+  }
+  async function pushCloudSnapshot(){
+    if (!syncReady) return;
+    var gh = useGithub();
+    if (!gh && (!cloud || !cloud.database)) return;
+    if (syncBusy){ syncDirty = true; return; }
+    syncBusy = true;
+    try {
+      var snap = buildSnapshot();
+      var pushedAt = snap.savedAt;
+      if (gh){
+        pushedAt = await ghPushSnapshot(snap);
+      } else {
+        // 先拉云端最新一份并集合并再写：网页/手机同一小时内各改，不会互相覆盖（延迟镜像前也不丢）
+        var remoteCloud = null;
+        try {
+          var got0 = await cloud.database.from('ct_backup').select('data').eq('slot', SYNC_SLOT);
+          remoteCloud = (got0 && got0.data && got0.data[0] && got0.data[0].data) || null;
+        } catch(e){}
+        if (remoteCloud && Array.isArray(remoteCloud.people)){
+          snap = mergeSnapshots(snap, remoteCloud);
+          applySnapshot(snap);
+        }
+        var res = await cloud.database.from('ct_backup').upsert(
+          { slot: SYNC_SLOT, data: snap, rev: snap.savedAt, updated_at: new Date(snap.savedAt).toISOString() },
+          { onConflict: 'slot' }
+        );
+        if (res && res.error) throw res.error;
+      }
+      try { localStorage.setItem('ct_saved_at', String(pushedAt)); localStorage.setItem('ct_pushed_at', String(pushedAt)); } catch(e){}
+      setSyncTag((gh ? '✓ 已存 GitHub 私有仓库 ' : '✓ 已存云端 ') + fmtHM(pushedAt), 'ok');
+      syncFailToasted = false;
+    } catch(e){
+      var why = (e && e.message) ? ('（' + e.message + '）') : '';
+      setSyncTag('备份保存失败' + why + ' · 数据仍在本机，点这里重试', 'bad');
+      var t = $('syncTag');
+      if (t) t.onclick = function(){ setSyncTag('正在重试…', 'busy'); pushCloudSnapshot(); };
+      if (!syncFailToasted){ syncFailToasted = true; toast('备份保存失败，数据还在本机。点状态条可重试', 'bad'); }
+    } finally {
+      syncBusy = false;
+      if (syncDirty){ syncDirty = false; scheduleCloudSave(); }
+    }
+  }
+  // 启动对账：远端更新 → 自动恢复；本机有未推改动/远端为空 → 自动上传
+  async function initCloudSync(){
+    var gh = useGithub();
+    if (!gh && (!cloud || !cloud.database)) return;
+    var remote = null, ls = localSavedAt();
+    try {
+      if (gh){
+        remote = await ghFetchLatest();
+      } else {
+        var got = await cloud.database.from('ct_backup').select('data').eq('slot', SYNC_SLOT);
+        if (got && got.error) throw got.error;
+        remote = (got && got.data && got.data[0] && got.data[0].data) || null;
+      }
+    } catch(e){
+      syncReady = true;
+      var why0 = (e && e.message) ? ('（' + e.message + '）') : '';
+      setSyncTag('备份没连上' + why0 + ' · 数据还在本机，点这里重试', 'bad');
+      var t0 = $('syncTag');
+      if (t0) t0.onclick = function(){ setSyncTag('正在重新连接…', 'busy'); syncReady = false; initCloudSync(); };
+      return;
+    }
+    try {
+      if (remote && remote.savedAt){
+        var pushedAt = +(localStorage.getItem('ct_pushed_at') || 0) || 0;
+        var ins = loadLS('ct_inputs', {});
+        var hasAnyLocal = hasLocalData() || Object.keys(ins).some(function(k){ return ins[k] && String(ins[k]).trim(); });
+        var localDirty = hasAnyLocal && (ls === 0 || ls > pushedAt);  // 本机有从没推上去的改动
+        if (localDirty){
+          // 本机有没推上去的改动 → 和远端合并后再推，两边都不丢
+          var merged = mergeSnapshots(buildSnapshot(), remote);
+          applySnapshot(merged);
+          try { localStorage.setItem('ct_saved_at', String(merged.savedAt)); } catch(e){}
+          syncReady = true;
+          scheduleCloudSave();
+          setSyncTag('✓ 本机改动和' + (gh ? ' GitHub ' : '云端') + '已合并，正在保存…', 'busy');
+          return;
+        }
+        if (remote.savedAt > ls){
+          applySnapshot(remote);
+          try { localStorage.setItem('ct_saved_at', String(remote.savedAt)); localStorage.setItem('ct_pushed_at', String(remote.savedAt)); } catch(e){}
+          syncReady = true;
+          setSyncTag((gh ? '✓ 已从 GitHub 恢复 ' : '✓ 已从云端恢复 ') + fmtHM(remote.savedAt), 'ok');
+          toast((gh ? '已从 GitHub 私有仓库' : '已从云端') + '恢复上次的记忆', 'ok');
+          return;
+        }
+        // 本机不比远端旧，也没有未推送改动
+        syncReady = true;
+        try { localStorage.setItem('ct_pushed_at', String(Math.max(pushedAt, remote.savedAt))); } catch(e){}
+        if (ls > remote.savedAt) scheduleCloudSave();
+        else setSyncTag('✓ 已同步' + (gh ? ' GitHub 私有仓库 ' : '云端 ') + fmtHM(remote.savedAt), 'ok');
+        return;
+      }
+      // 远端还没有备份
+      syncReady = true;
+      if (hasLocalData()) scheduleCloudSave();
+      else setSyncTag(gh ? 'GitHub 备份已就绪，有内容会自动提交' : '云端备份已就绪，有内容会自动保存', 'ok');
+    } catch(e){
+      syncReady = true;
+      setSyncTag('备份恢复失败（数据还在本机）· 点这里重试', 'bad');
+    }
+  }
+
+  // ---------- 云 SDK 初始化 + 模型列表 ----------
+  async function initCloud(){
+    if (!window.WorkBuddyCloud){
+      // 用自己的 key 时不依赖这个 SDK，它加载失败也别吓人；GitHub 备份也不依赖它
+      if (settings.mode !== 'key') showErr('模型 SDK 加载失败，检查网络后刷新页面');
+      if (useGithub()) initCloudSync();
+      return;
+    }
+    try {
+      cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
+        endpoint: PUB.endpoint, publishableKey: PUB.publishableKey,
+        oauthRelayBaseUrl: PUB.oauthRelayBaseUrl
+      });
+      await initCloudSync();
+      models = await cloud.llm.models.list();
+      var sel = $('modelSelect');
+      sel.innerHTML = '';
+      var usable = models.filter(function(m){ return m.disabled !== true; });
+      // 读上次保存的模型；没有才用 deepseek-v4-pro 兜底
+      var saved = settings.model || '';
+      var prefer = usable.find(function(m){ return m.id === saved; })
+                || usable.find(function(m){ return /deepseek-v4-pro/.test(m.id); })
+                || usable[0];
+      usable.forEach(function(m){
+        var o = document.createElement('option');
+        o.value = m.id; o.textContent = m.name || m.id;
+        if (prefer && m.id === prefer.id) o.selected = true;
+        sel.appendChild(o);
+      });
+      currentModel = prefer ? prefer.id : '';
+      sel.onchange = function(){
+        currentModel = sel.value;
+        settings.model = sel.value; saveLS('ct_settings', settings); // 记住选择
+      };
+      if (usable.length === 0) showErr('当前没有可用模型，去 WorkBuddy 控制台开通一个');
+    } catch(e){
+      if (settings.mode !== 'key') showErr('模型列表加载失败：' + (e && e.message ? e.message : '未知错误'));
+    }
+  }
+
+  var toastTimer = null;
+  function toast(msg, kind){
+    var t = $('toast'); if (!t) return;
+    t.textContent = msg;
+    t.className = 'toast show' + (kind ? ' ' + kind : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.className = 'toast'; }, kind === 'bad' ? 6000 : 2600);
+  }
+  // 报错永远同时出现在「页面顶部」和「屏幕底部浮条」——不管滚到哪都能看见
+  function showErr(msg){
+    $('errBox').innerHTML = '';
+    var d=document.createElement('div'); d.className='err'; d.textContent=msg; $('errBox').appendChild(d);
+    toast(msg, 'bad');
+  }
+
+  // ---------- 抽屉 ----------
+  var KEY_DEFAULT_BASE = 'https://api.deepseek.com/v1';
+  var KEY_DEFAULT_MODEL = 'deepseek-chat';
+  /** 把用户手填的地址整理成能用的形式：补 https、去尾斜杠、去掉误贴的 /chat/completions */
+  function normBase(b){
+    b = (b || '').trim().replace(/\/+$/,'');
+    if (!b) return '';
+    if (!/^https?:\/\//i.test(b)) b = 'https://' + b;
+    b = b.replace(/\/chat\/completions$/i, '');
+    return b;
+  }
+  /** 把各家的报错翻译成人话，不把原始 JSON 甩给用户 */
+  function apiErrText(status, body){
+    var detail = '';
+    try { var j = JSON.parse(body); detail = (j.error && (j.error.message || (typeof j.error === 'string' ? j.error : ''))) || j.message || ''; }
+    catch(e){ detail = (body || '').replace(/\s+/g,' ').slice(0,100); }
+    var d = detail ? '（服务端：' + String(detail).slice(0,90) + '）' : '';
+    if (status === 401) return 'Key 无效或填错了（401）。去设置重新粘贴完整的 Key' + d;
+    if (status === 402) return '这个 Key 余额不足/欠费（402）' + d;
+    if (status === 403) return '这个 Key 没权限调这个模型（403）' + d;
+    if (status === 404) return '地址或模型名不对（404）。API 地址一般以 /v1 结尾，模型名看服务商文档' + d;
+    if (status === 429) return '触发限流了（429），等 1-2 分钟再试' + d;
+    if (status >= 500) return '对方服务端出错（' + status + '），等会儿再试' + d;
+    return 'API 返回 ' + status + d;
+  }
+
+  function initDrawer(){
+    // 设置回填
+    $('apiBase').value = settings.apiBase || '';
+    $('apiKey').value = settings.apiKey || '';
+    $('apiModel').value = settings.apiModel || '';
+    setModeUI(settings.mode || 'keyless');
+    $('settingsBtn').onclick = function(){ $('mask').classList.add('show'); $('drawer').classList.add('show'); };
+    function close(){ $('mask').classList.remove('show'); $('drawer').classList.remove('show'); }
+    $('closeDrawer').onclick = close; $('mask').onclick = close;
+    $('segKeyless').onclick = function(){ settings.mode='keyless'; saveLS('ct_settings',settings); setModeUI('keyless'); };
+    $('segKey').onclick = function(){ settings.mode='key'; saveLS('ct_settings',settings); setModeUI('key'); };
+    // 边输边存：不等失焦，直接关抽屉也不会丢
+    ['apiBase','apiKey','apiModel'].forEach(function(id){
+      var save = function(){ settings[id] = $(id).value.trim(); saveLS('ct_settings', settings); };
+      $(id).oninput = save; $(id).onchange = save;
+    });
+    $('testKeyBtn').onclick = testKeyConnection;
+    $('ghRepo').value = settings.ghRepo || GH_DEFAULT_REPO;
+    $('ghToken').value = settings.ghToken || '';
+    ['ghRepo','ghToken'].forEach(function(id){
+      var save = function(){ settings[id] = $(id).value.trim(); saveLS('ct_settings', settings); };
+      $(id).oninput = save; $(id).onchange = save;
+    });
+    $('ghSaveBtn').onclick = testGithubBackup;
+    $('addCorpus').onclick = addCustom;
+    renderCustom();
+  }
+  /** 「保存并测试 GitHub 备份」：验 Token 和仓库写权限，立刻切换/启动 GitHub 直连同步 */
+  async function testGithubBackup(){
+    settings.ghRepo = ($('ghRepo').value.trim() || GH_DEFAULT_REPO);
+    settings.ghToken = $('ghToken').value.trim();
+    $('ghRepo').value = settings.ghRepo;
+    syncReady = false;   // 测试期间先停自动推送，避免和下面的对账打架
+    saveLS('ct_settings', settings);
+    var st = $('ghStatus'), btn = $('ghSaveBtn'), old = btn.textContent;
+    st.className = 'key-status'; st.textContent = '';
+    if (!settings.ghToken){
+      st.className = 'key-status bad'; st.textContent = '先填 GitHub Token（只存本机，不上传）';
+      toast('还没填 GitHub Token', 'bad'); return;
+    }
+    btn.disabled = true; btn.textContent = '测试中…';
+    try {
+      var r = await fetch('https://api.github.com/repos/' + ghRepo() + '?t=' + Date.now(), { headers: ghHeaders(), cache: 'no-store' });
+      if (!r.ok) throw new Error(ghErrText(r.status));
+      var j = await r.json();
+      var perm = j.permissions || {};
+      if (!perm.push && !perm.admin) throw new Error('这个 Token 对 ' + ghRepo() + ' 只有读权限，需要给它 Contents 读写');
+      var msg = '✓ 已连接 ' + ghRepo() + '，之后每次改动都会直接提交到它的 latest.json';
+      ghState.repo = ''; ghState.sha = null; syncReady = false;
+      await initCloudSync();
+      if (j.private !== true) msg += '（注意：这个仓库现在是公开的！）';
+      st.className = 'key-status ok'; st.textContent = msg;
+      toast('GitHub 备份已启用 ✓', 'ok');
+    } catch(e){
+      var why = (e && e.message) ? e.message : '连接失败';
+      st.className = 'key-status bad'; st.textContent = '✗ ' + why;
+      toast('GitHub 备份连接失败：' + why, 'bad');
+    } finally {
+      btn.disabled = false; btn.textContent = old;
+    }
+  }
+  function setModeUI(mode){
+    $('segKeyless').classList.toggle('on', mode==='keyless');
+    $('segKey').classList.toggle('on', mode==='key');
+    $('keylessInfo').style.display = mode==='keyless' ? '' : 'none';
+    $('keyInfo').style.display = mode==='key' ? '' : 'none';
+    if (mode === 'key'){
+      // 第一次切过来：先把 DeepSeek 的地址和模型补上，用户只剩「粘 Key」这一件事
+      if (!$('apiBase').value.trim()){ $('apiBase').value = KEY_DEFAULT_BASE; settings.apiBase = KEY_DEFAULT_BASE; }
+      if (!$('apiModel').value.trim()){ $('apiModel').value = KEY_DEFAULT_MODEL; settings.apiModel = KEY_DEFAULT_MODEL; }
+      saveLS('ct_settings', settings);
+    }
+  }
+  /** 「保存并测试连接」：存下三项，当场调 /models 验证 Key 和模型名，结果写在按钮下面 */
+  async function testKeyConnection(){
+    var base = normBase($('apiBase').value), key = $('apiKey').value.trim(), model = $('apiModel').value.trim();
+    settings.apiBase = base; settings.apiKey = key; settings.apiModel = model; settings.mode = 'key';
+    saveLS('ct_settings', settings);
+    $('apiBase').value = base;
+    var st = $('keyStatus'), btn = $('testKeyBtn'), old = btn.textContent;
+    st.className = 'key-status'; st.textContent = '';
+    if (!base || !key || !model){
+      st.className = 'key-status bad'; st.textContent = '三项都要填：API 地址、Key、模型名';
+      toast('还没填全：地址、Key、模型名', 'bad'); return;
+    }
+    btn.disabled = true; btn.textContent = '测试中…';
+    var ctrl = new AbortController(); var timer = setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 12000);
+    try {
+      var resp;
+      try {
+        resp = await fetch(base + '/models', { headers:{ 'Authorization':'Bearer ' + key }, signal: ctrl.signal });
+      } catch(e){
+        if (e && e.name === 'AbortError') throw new Error('连接超时（12 秒没响应），检查网络或 API 地址');
+        throw new Error('连不上 ' + base + '：地址写错/没网，或这个服务不允许网页直接调用（CORS）');
+      }
+      if (!resp.ok){ throw new Error(apiErrText(resp.status, await resp.text())); }
+      var d = await resp.json();
+      var ids = (d.data || d.models || []).map(function(m){ return m.id; }).filter(Boolean);
+      if (ids.length && ids.indexOf(model) < 0){
+        st.className = 'key-status bad';
+        st.textContent = '连上了，但这个 Key 下没有模型「' + model + '」。可用：' + ids.slice(0,6).join('、');
+        toast('模型名不对，看下面提示', 'bad');
+      } else {
+        st.className = 'key-status ok';
+        st.textContent = '✓ 连接成功，' + model + ' 可用' + (ids.length ? '（共 ' + ids.length + ' 个模型）' : '') + '。关掉设置，回上面点「生成地道回复」就行。';
+        toast('已保存，连接成功 ✓', 'ok');
+      }
+    } catch(e){
+      var msg = (e && e.message) ? e.message : '连接失败';
+      st.className = 'key-status bad'; st.textContent = '✗ ' + msg;
+      toast('连接失败：' + msg, 'bad');
+    } finally {
+      clearTimeout(timer); btn.disabled = false; btn.textContent = old;
+    }
+  }
+  function addCustom(){
+    var e=$('newExpr').value.trim(), m=$('newMeaning').value.trim(), u=$('newUsage').value.trim();
+    if (!e || !m){ showErr('表达和中文意思都要填'); return; }
+    customCorpus.push({expr:e, meaning:m, usage:u||'自定义', example:e});
+    saveLS('ct_corpus', customCorpus);
+    $('newExpr').value=''; $('newMeaning').value=''; $('newUsage').value='';
+    renderCustom();
+  }
+  function renderCustom(){
+    $('corpusCount').textContent = '内置 ' + (C.idioms.length + C.translationTraps.length) + ' 条 · 自定义 ' + customCorpus.length + ' 条';
+    var box=$('customList'); box.innerHTML='';
+    customCorpus.forEach(function(x,i){
+      var d=document.createElement('div'); d.className='corpus-item';
+      var xb=document.createElement('span'); xb.className='x'; xb.textContent='×';
+      xb.onclick=function(){ customCorpus.splice(i,1); saveLS('ct_corpus',customCorpus); renderCustom(); };
+      d.appendChild(xb);
+      d.appendChild(document.createTextNode(x.expr + '：' + x.meaning));
+      box.appendChild(d);
+    });
+  }
+
+  // ---------- 输入自动保存：限流/重载/误关都不丢 ----------
+  function fillInputs(){
+    var saved = loadLS('ct_inputs', {});
+    ['context','intent','draft'].forEach(function(id){
+      // 值没变就不动，避免打断正在输入的光标
+      if (saved[id] != null && $(id).value !== String(saved[id])) $(id).value = saved[id];
+    });
+  }
+  function initInputs(){
+    var ids = ['context','intent','draft'];
+    // 启动恢复
+    fillInputs();
+    ids.forEach(function(id){
+      $(id).addEventListener('input', function(){
+        var o = loadLS('ct_inputs', {});
+        o[id] = $(id).value;
+        saveLS('ct_inputs', o);
+      });
+    });
+  }
+
+  // ---------- 草稿展开 ----------
+  function initDraft(){
+    $('draftToggle').onclick = function(){
+      $('draftBox').classList.toggle('show');
+      $('draftToggle').textContent = $('draftBox').classList.contains('show') ? '− 收起' : '+ 添加，让 AI 帮我纠错';
+    };
+    $('pasteBtn').onclick = async function(){
+      try {
+        var t = await navigator.clipboard.readText();
+        if (!t){ showErr('剪贴板是空的，先在 HelloTalk 复制对方消息'); return; }
+        var cur = $('context').value.trim();
+        $('context').value = cur ? cur + '\n' + t : t;
+        var b=$('pasteBtn'); var o=b.textContent; b.textContent='已粘贴 ✓';
+        setTimeout(function(){b.textContent=o;},1500);
+      } catch(e){
+        showErr('读剪贴板失败，请长按输入框手动粘贴（浏览器安全限制）');
+      }
+    };
+    // 截图 OCR：本地识别，图片不上传
+    $('ocrBtn').onclick = function(){ $('ocrFile').click(); };
+    $('ocrFile').onchange = async function(e){
+      var f = e.target.files[0]; if (!f) return;
+      var b = $('ocrBtn'); var old = b.textContent;
+      b.textContent='识别中…';
+      var st=$('status'); st.textContent='正在识别截图文字（本地处理）…';
+      try {
+        if (!window.Tesseract) throw new Error('识别组件未加载');
+        var ret = await Tesseract.recognize(f, 'eng', {
+          logger: function(m){ if (m.status==='recognizing text') st.textContent='识别中 '+Math.round(m.progress*100)+'%'; }
+        });
+        var text = (ret.data.text || '').trim();
+        if (!text){ showErr('没识别出文字，换张清晰的截图试试'); }
+        else {
+          var cur = $('context').value.trim();
+          $('context').value = cur ? cur + '\n' + text : text;
+          b.textContent='已识别 ✓';
+        }
+        st.textContent='';
+      } catch(err){
+        showErr('识别失败：' + (err.message || '未知错误'));
+        st.textContent='';
+      } finally {
+        setTimeout(function(){ b.textContent=old; }, 2000);
+        e.target.value='';
+      }
+    };
+  }
+
+  // ---------- 组装用户消息 ----------
+  function buildUserPrompt(){
+    var ctx = $('context').value.trim();
+    var intent = $('intent').value.trim();
+    var draft = $('draft').value.trim();
+    if (!ctx && !intent){ showErr('至少填「对方消息」或「我想表达的意思」'); return null; }
+    var p = '';
+
+    // 注入这个对象的长期记忆：称呼、背景、历史对话。关系由 AI 从这些里面自己判断。
+    var per = person();
+    if (per){
+      p += '【关于这个聊天对象（长期记忆）】\n';
+      p += '对方称呼/名字：' + (per.address || per.name) + '\n';
+      if (per.notes) p += '背景（据此判断关系和语气）：' + per.notes + '\n';
+      if (per.history && per.history.length){
+        p += '你们最近的对话（据此保持上下文、语气、称呼一致）：\n';
+        per.history.slice(-6).forEach(function(h, i){
+          p += (i+1) + '. 对方：' + h.them + ' ｜ 我回：' + h.mine + '\n';
+        });
+      }
+      p += '\n';
+    }
+
+    p += '请根据以上背景和下面的对话，自己判断你和对方的关系与分寸，再生成回复。\n\n';
+    p += '【本轮聊天上下文】\n' + (ctx || '（无）') + '\n\n';
+    p += '【我想表达的意思】\n' + (intent || '（请根据上下文帮我得体回应）');
+    if (draft) p += '\n\n【我的英文草稿，请纠错】\n' + draft;
+    return p;
+  }
+
+  // ---------- 调用模型（流式收集完整 JSON） ----------
+  function systemPrompt(){ return C.buildSystemPrompt({ idioms: customCorpus }); }
+
+  async function callKeyless(userPrompt, onToken){
+    if (!cloud) throw new Error('云服务未就绪');
+    if (!currentModel) throw new Error('没有可用模型');
+    var full = '';
+    controller = new AbortController();
+    for await (var chunk of cloud.llm.chat.completions.create({
+      model: currentModel,
+      messages: [
+        { role:'system', content: systemPrompt() },
+        { role:'user', content: userPrompt }
+      ],
+      stream: true,
+      response_format: { type:'json_object' },
+      signal: controller.signal
+    })){
+      var delta = chunk.choices[0] && chunk.choices[0].delta;
+      if (delta && delta.content){ full += delta.content; onToken(); }
+    }
+    return full;
+  }
+
+  async function callWithKey(userPrompt, onToken){
+    var base = normBase(settings.apiBase);
+    if (!base || !settings.apiKey || !settings.apiModel)
+      throw new Error('还没填完：设置 →「填自己的 key」里填 API 地址、Key、模型名，再点「保存并测试连接」');
+    controller = new AbortController();
+    var body = {
+      model: settings.apiModel,
+      messages:[
+        {role:'system', content: systemPrompt()},
+        {role:'user', content: userPrompt}
+      ],
+      response_format:{ type:'json_object' }
+    };
+    function send(payload){
+      return fetch(base + '/chat/completions', {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + settings.apiKey },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+    }
+    var timer = setTimeout(function(){ try{ controller.abort(); }catch(e){} }, 90000);
+    try {
+      var resp = await send(body);
+      if (resp.status === 400){
+        var errBody = await resp.text();
+        // 有的兼容服务不认 response_format，去掉再试一次（提示词本身就要求输出 JSON）
+        if (/response_format|json_object/i.test(errBody)){
+          var retry = Object.assign({}, body); delete retry.response_format;
+          resp = await send(retry);
+        } else {
+          throw new Error('请求被拒（400）：' + errBody.replace(/\s+/g,' ').slice(0,120));
+        }
+      }
+      if (!resp.ok){ throw new Error(apiErrText(resp.status, await resp.text())); }
+      var data = await resp.json();
+      var content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+      if (!content) throw new Error('API 返回里没有内容，检查模型名是否支持对话');
+      onToken();
+      return content;
+    } catch(e){
+      if (e && e.name === 'AbortError') throw new Error('等了 90 秒没响应，已停止。稍后再试');
+      if (e instanceof TypeError) throw new Error('连不上 ' + base + '：检查网络和 API 地址；有的服务不允许网页直接调用（CORS）');
+      throw e;
+    } finally { clearTimeout(timer); }
+  }
+
+  // ---------- 主流程 ----------
+  $('goBtn').onclick = async function(){
+    $('errBox').innerHTML='';
+    var userPrompt = buildUserPrompt(); if (!userPrompt) return;
+    var btn=$('goBtn'); btn.disabled=true; btn.textContent='生成中…';
+    $('empty').style.display='none';
+    var result=$('result'); result.innerHTML='';
+    var st=$('status'); st.className='status'; st.textContent='正在理解上下文和分寸…';
+    try {
+      var raw;
+      if (settings.mode === 'key') raw = await callWithKey(userPrompt, function(){ st.textContent='正在整理地道回复…'; });
+      else raw = await callKeyless(userPrompt, function(){ st.textContent='正在整理地道回复…'; });
+      var data;
+      try { data = JSON.parse(raw); } catch(e){ throw new Error('模型返回格式异常，请重试'); }
+      lastResult = data; lastPrompt = userPrompt;
+      render(data);
+      recordHistory(data);
+      $('refineCard').style.display=''; $('refineInput').value='';
+      // 输入保留不清空：你决定什么时候删，限流/失败也不会丢
+      st.className='status ok';
+      st.textContent='完成' + (settings.mode === 'key' ? ' · 用的是你填的 Key' : '');
+    } catch(e){
+      if (e && e.name === 'AbortError') st.textContent='已停止';
+      else {
+        var msg = (e && e.message) ? e.message : '未知错误';
+        var low = msg.toLowerCase();
+        if (/429|rate|限流|too many|quota|额度|频繁|throttl/.test(low)){
+          if (settings.mode === 'key') showErr(msg + '。你输入的内容都还在。');
+          else showErr('触发限流了——免费额度用太频繁。两条路：① 等 1-2 分钟再试；② 去设置切「填自己的 key」，用自己的 DeepSeek 额度，不限流。你输入的上下文和意图都还在，没丢。');
+        } else {
+          showErr('生成失败：' + msg + '。你输入的内容都还在。');
+        }
+      }
+      st.className='status'; st.textContent='';
+      $('empty').style.display='';
+    } finally {
+      btn.disabled=false; btn.textContent='生成地道回复'; controller=null;
+    }
+  };
+
+  // ---------- 反复迭代：基于上一轮结果继续改 / 拼接 ----------
+  async function refine(mode){
+    if (!lastResult){ showErr('先生成一次回复'); return; }
+    var instruction = mode === 'regen' ? '请重新生成 3 条，风格和上一轮要有明显不同' : $('refineInput').value.trim();
+    if (!instruction){ showErr('写下你想怎么改'); return; }
+    var prev = (lastResult.replies||[]).map(function(r,i){ return (i+1) + '. [' + (r.style||'') + '] ' + r.en; }).join('\n');
+    var p = lastPrompt + '\n\n【这是上一轮生成的 3 条回复】\n' + prev +
+      '\n\n【用户对本轮的要求】\n' + instruction +
+      '\n\n请严格按要求重新生成 3 条，仍然输出同样的 JSON 格式。如果是拼接要求（如"第1条开头+第3条结尾"），把指定的部分组合成自然流畅的英文；如果是修改要求，按说的调整语气或长度。';
+    var btn = mode==='regen' ? $('regenBtn') : $('refineBtn');
+    var st = $('refineStatus');
+    btn.disabled=true; st.textContent='改图中…';
+    try {
+      var raw = settings.mode==='key' ? await callWithKey(p, function(){}) : await callKeyless(p, function(){});
+      var data; try{ data=JSON.parse(raw); }catch(e){ throw new Error('模型返回格式异常，请重试'); }
+      lastResult=data;
+      render(data);
+      st.textContent='改好了';
+    } catch(e){
+      showErr('改图失败：' + (e && e.message ? e.message : '未知错误'));
+      st.textContent='';
+    } finally { btn.disabled=false; controller=null; }
+  }
+  $('refineBtn').onclick = function(){ refine('refine'); };
+  $('regenBtn').onclick = function(){ refine('regen'); };
+  // 开始下一句：把当前推荐存草稿，清空输入，回到干净状态
+  $('nextRoundBtn').onclick = function(){
+    if (lastResult){
+      var best = (lastResult.replies||[]).find(function(r){ return r.recommended; }) || (lastResult.replies||[])[0];
+      if (best && best.en && !drafts.some(function(d){ return d.en === best.en; })){
+        drafts.push({ en:best.en, zh:best.zh||'', ts:Date.now() });
+      }
+    }
+    ['context','intent','draft','refineInput'].forEach(function(id){ $(id).value=''; });
+    saveLS('ct_inputs', {}); saveDrafts();
+    $('result').innerHTML=''; $('refineCard').style.display='none';
+    $('status').textContent='已存草稿，输入下一句吧'; $('errBox').innerHTML='';
+    $('context').focus();
+  };
+
+  // ---------- 渲染结果（全部 textContent，防注入） ----------
+  function el(tag, cls, text){ var n=document.createElement(tag); if(cls)n.className=cls; if(text!=null)n.textContent=text; return n; }
+  function render(d){
+    var box=$('result'); box.className='result'; box.innerHTML='';
+    function block(title, content, cls){
+      var b=el('div','block'); b.appendChild(el('div','block-t',title));
+      var c=el('div',cls||'',content); b.appendChild(c); return b;
+    }
+    if (d.subtext) box.appendChild(block('对方潜台词', d.subtext, 'subtext'));
+    if (d.relation_read) box.appendChild(block('关系判定', d.relation_read));
+    if (d.intent_filter) box.appendChild(block('隐性意图处理', d.intent_filter, 'culture'));
+    if (d.draft_diagnosis) box.appendChild(block('草稿诊断', d.draft_diagnosis, 'culture'));
+
+    var rb=el('div','block'); rb.appendChild(el('div','block-t','地道回复 · 3 种分寸'));
+    (d.replies||[]).forEach(function(r){
+      var card=el('div','reply' + (r.recommended?' best':''));
+      var head=el('div','reply-head');
+      head.appendChild(el('span','style-badge',(r.recommended?'★ ':'') + (r.style||'回复')));
+      var acts=el('div','reply-head');
+      var cp=el('button','copy','复制'); cp.onclick=function(){ copy(r.en, cp); };
+      var fav=el('button','fav','☆ 收藏');
+      var per=person();
+      if (per && per.favs && per.favs.indexOf(r.en)>=0){ fav.textContent='★ 已收藏'; fav.classList.add('on'); }
+      fav.onclick=function(){ toggleFav(r, fav); };
+      var df=el('button','fav','＋草稿'); df.onclick=function(){ addDraft(r, df); };
+      acts.appendChild(df); acts.appendChild(fav); acts.appendChild(cp);
+      head.appendChild(acts); card.appendChild(head);
+      card.appendChild(el('div','en', r.en||''));
+      card.appendChild(el('div','zh', r.zh||''));
+      if (r.tip) card.appendChild(el('div','tip','💡 ' + r.tip));
+      rb.appendChild(card);
+    });
+    box.appendChild(rb);
+    if (d.culture_notes) box.appendChild(block('文化避坑', d.culture_notes, 'culture'));
+  }
+  function copy(text, btn){
+    function done(){ var o=btn.textContent; btn.textContent='已复制 ✓'; setTimeout(function(){btn.textContent=o;},1500); }
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+    function fallback(){ var t=document.createElement('textarea'); t.value=text; document.body.appendChild(t); t.select(); try{document.execCommand('copy');done();}catch(e){} document.body.removeChild(t); }
+  }
+  // ---------- 草稿箱 ----------
+  function saveDrafts(){ saveLS('ct_drafts', drafts); renderDrafts(); }
+  function addDraft(r, btn){
+    if (!r.en) return;
+    if (drafts.some(function(d){ return d.en === r.en; })){ btn.textContent='✓已在草稿'; return; }
+    drafts.push({ en:r.en, zh:r.zh||'', ts:Date.now() });
+    saveDrafts();
+    btn.textContent='✓已存';
+  }
+  function renderDrafts(){
+    $('draftCount').textContent = drafts.length ? drafts.length + ' 条 · 逐条复制' : '攒多条回复，逐条复制';
+    var isEmpty = drafts.length === 0;
+    // 空草稿箱别摆两个没用的按钮占半屏
+    $('draftCopyAll').style.display = isEmpty ? 'none' : '';
+    $('draftClear').style.display = isEmpty ? 'none' : '';
+    var box=$('draftList'); box.innerHTML='';
+    if (isEmpty){
+      box.appendChild(el('div','note','还没有草稿。生成回复后点「＋草稿」攒起来，下一句不用重新翻。'));
+      return;
+    }
+    drafts.forEach(function(d, i){
+      var row=el('div','fav-item');
+      var en=el('div','en',(i+1)+'. '+d.en); row.appendChild(en);
+      if (d.zh) row.appendChild(el('div','zh',d.zh));
+      var acts=el('div','reply-head');
+      var cp=el('button','copy','复制'); cp.onclick=function(){ copy(d.en, cp); };
+      var rm=el('button','fav','删除'); rm.onclick=function(){ drafts.splice(i,1); saveDrafts(); };
+      acts.appendChild(rm); acts.appendChild(cp); row.appendChild(acts);
+      box.appendChild(row);
+    });
+  }
+  function initDrafts(){
+    $('draftCopyAll').onclick = function(){
+      if (!drafts.length){ showErr('草稿箱是空的'); return; }
+      copy(drafts.map(function(d,i){ return (i+1)+'. '+d.en; }).join('\n\n'), $('draftCopyAll'));
+    };
+    $('draftClear').onclick = function(){
+      if (!drafts.length) return;
+      if (!confirm('清空全部草稿？')) return;
+      drafts=[]; saveDrafts();
+    };
+    renderDrafts();
+  }
+
+  // ---------- 记忆：收藏 / 历史 / 面板 / 备份 ----------
+  function toggleFav(r, btn){
+    var per = person();
+    if (!per){
+      // 没有对象也能收藏：自动建一个"默认"，不让收藏失效
+      people.push({ name:'默认', address:'', notes:'', history:[], favs:[] });
+      currentPerson = '默认';
+      per = person();
+      renderPeople();
+    }
+    per.favs = per.favs || [];
+    var i = per.favs.indexOf(r.en);
+    if (i >= 0){ per.favs.splice(i,1); btn.textContent='☆ 收藏'; btn.classList.remove('on'); }
+    else { per.favs.push(r.en); btn.textContent='★ 已收藏'; btn.classList.add('on'); }
+    savePeople(); renderMemoryPanel();
+  }
+
+  function recordHistory(data){
+    var per = person();
+    if (!per) return; // 没选对象就不记，避免污染
+    per.history = per.history || [];
+    var best = (data.replies||[]).find(function(r){ return r.recommended; }) || (data.replies||[])[0];
+    per.history.push({
+      them: $('context').value.trim(),
+      mine: best ? best.en : '',
+      ts: Date.now()
+    });
+    if (per.history.length > 30) per.history = per.history.slice(-30); // 只留最近 30 轮
+    savePeople(); renderMemoryPanel();
+  }
+
+  function renderMemoryPanel(){
+    // 统计
+    var totalHist = 0, totalFav = 0;
+    people.forEach(function(p){ totalHist += (p.history||[]).length; totalFav += (p.favs||[]).length; });
+    $('memStat').textContent = people.length + ' 个对象 · ' + totalHist + ' 轮对话 · ' + totalFav + ' 条收藏';
+
+    // 当前对象的历史与收藏
+    var box = $('histBox'); box.innerHTML = '';
+    var per = person();
+    if (!per){
+      box.appendChild(el('div','note','上面选一个聊天对象后，这里会显示他/她的对话历史和收藏。'));
+      return;
+    }
+    var head = el('div','label');
+    head.appendChild(document.createTextNode(per.name + ' 的对话记忆'));
+    var edit = el('span','draft-toggle','编辑资料 / 导入上下文');
+    var panel = el('div','edit-panel'); panel.style.display='none';
+    edit.onclick = function(){ panel.style.display = panel.style.display==='none' ? '' : 'none'; };
+    head.appendChild(edit);
+    box.appendChild(head);
+
+    // 内嵌编辑面板：称呼 + 背景/对话，支持多行粘贴
+    panel.appendChild(el('div','label','对方称呼（Ate / didi / 名字）'));
+    var addrIn = el('textarea',''); addrIn.rows=1; addrIn.value = per.address || '';
+    addrIn.placeholder='可留空';
+    panel.appendChild(addrIn);
+    panel.appendChild(el('div','label','背景 / 对话上下文'));
+    var notesIn = el('textarea',''); notesIn.rows=5; notesIn.value = per.notes || '';
+    notesIn.placeholder='可粘贴整段对话，例如：\n她喜欢用 Ate 叫我，我们互称姐弟，有暧昧拉扯\n她昨天说在备考法语和英语\n她问我雪是不是很大';
+    panel.appendChild(notesIn);
+    panel.appendChild(el('div','note','这段内容每次生成都会带给 AI，它会据此判断关系和语气。'));
+    var saveBtn = el('button','save-btn','保存');
+    saveBtn.onclick = function(){
+      per.address = addrIn.value.trim(); per.notes = notesIn.value.trim();
+      savePeople(); renderMemoryPanel();
+    };
+    panel.appendChild(saveBtn);
+    box.appendChild(panel);
+    if (per.notes){
+      var nb = el('div','hist-item'); nb.appendChild(el('b','', '背景：')); nb.appendChild(document.createTextNode(per.notes)); box.appendChild(nb);
+    }
+    if (per.history && per.history.length){
+      per.history.slice(-5).reverse().forEach(function(h){
+        var d = el('div','hist-item');
+        d.appendChild(el('b','', '对方：')); d.appendChild(document.createTextNode(h.them || '—'));
+        d.appendChild(document.createElement('br'));
+        d.appendChild(el('b','', '我：')); d.appendChild(document.createTextNode(h.mine || '—'));
+        box.appendChild(d);
+      });
+    } else {
+      box.appendChild(el('div','note','还没有对话记录。生成一次回复后会自动记住。'));
+    }
+    if (per.favs && per.favs.length){
+      box.appendChild(el('div','label','收藏的地道表达'));
+      per.favs.forEach(function(f){
+        var d = el('div','fav-item'); d.appendChild(el('div','en',f)); box.appendChild(d);
+      });
+    }
+  }
+
+  function initMemory(){
+    // 恢复上次选的对象
+    if (currentPerson && !people.find(function(p){ return p.name === currentPerson; })) currentPerson = '';
+
+    $('exportBtn').onclick = function(){
+      var data = { version:1, exportedAt:new Date().toISOString(), people:people, corpus:customCorpus, current:currentPerson };
+      var blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = '语境翻译-记忆备份-' + new Date().toISOString().slice(0,10) + '.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+    $('importBtn').onclick = function(){ $('importFile').click(); };
+    $('importFile').onchange = function(e){
+      var f = e.target.files[0]; if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function(ev){
+        try {
+          var d = JSON.parse(ev.target.result);
+          if (!d.people || !Array.isArray(d.people)) throw new Error('格式不对');
+          people = d.people;
+          if (Array.isArray(d.corpus)){ customCorpus = d.corpus; saveLS('ct_corpus', customCorpus); }
+          currentPerson = d.current || '';
+          savePeople();
+          syncRelationChips(); renderPeople(); renderCustom(); renderMemoryPanel();
+          alert('导入成功：' + people.length + ' 个对象');
+        } catch(err){ alert('导入失败：' + err.message); }
+      };
+      reader.readAsText(f);
+      e.target.value = '';
+    };
+    $('clearBtn').onclick = function(){
+      if (!confirm('清空所有记忆？此操作不可撤销。建议先导出备份。')) return;
+      people = []; currentPerson = ''; savePeople();
+      syncRelationChips(); renderPeople(); renderMemoryPanel();
+    };
+    renderPeople(); renderMemoryPanel();
+  }
+
+  // ---------- 给 Android APK 的桥接接口（WebView 内调用） ----------
+  window.ctApi = {
+    ready: function(){ return !!cloud && models.length > 0; },
+    translate: async function(opts){
+      if (!cloud){
+        for (var i=0; i<50 && !cloud; i++) await new Promise(function(r){ setTimeout(r,200); });
+      }
+      if (!cloud) throw new Error('云服务未就绪');
+      var p = '';
+      if (opts.person){
+        p += '【聊天对象背景（据此判断关系和语气）】\n' + (opts.person.notes || opts.person.name || '') + '\n\n';
+        if (opts.person.history && opts.person.history.length){
+          p += '最近对话：\n';
+          opts.person.history.slice(-6).forEach(function(h, i){ p += (i+1)+'. 对方：'+h.them+' ｜ 我回：'+h.mine+'\n'; });
+          p += '\n';
+        }
+      }
+      p += '请根据背景自己判断关系和分寸，再生成回复。\n\n';
+      p += '【本轮聊天上下文】\n' + (opts.context || '（无）') + '\n\n';
+      p += '【我想表达的意思】\n' + (opts.intent || '');
+      if (opts.draft) p += '\n\n【我的英文草稿，请纠错】\n' + opts.draft;
+      var raw = await callKeyless(p, function(){});
+      return JSON.parse(raw);
+    }
+  };
+
+  // ---------- 启动 ----------
+  initInputs(); initDrawer(); initDraft(); initDrafts(); initMemory(); initCloud();
+})();
+</script>
+</body>
+</html>

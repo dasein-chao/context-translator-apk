@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>语境翻译 · 使用教程</title>
+<style>
+  :root{--bg:#f4f5f9;--card:#fff;--ink:#1c1c28;--sub:#6b6b7b;--line:#e8e8f0;--brand:#6d5efc;--brand-soft:#efedff;--shadow:0 6px 24px rgba(30,30,80,.07)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:15px;line-height:1.65;padding-bottom:48px}
+  .wrap{max-width:680px;margin:0 auto;padding:0 16px}
+  header{padding:22px 0 8px}
+  h1{font-size:20px;margin:0 0 2px}
+  .sub{color:var(--sub);font-size:13px;margin:0}
+  h2{font-size:16px;margin:22px 0 8px;display:flex;align-items:center;gap:8px}
+  h2 .n{width:24px;height:24px;border-radius:8px;background:var(--brand);color:#fff;font-size:13px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+  h3{font-size:14px;margin:16px 0 6px;color:var(--brand)}
+  .card{background:var(--card);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow);margin-bottom:12px}
+  .card p{margin:6px 0}
+  ol,ul{margin:6px 0;padding-left:22px}
+  li{margin:4px 0}
+  .btn{display:block;text-align:center;background:linear-gradient(135deg,#6d5efc,#8b7dff);color:#fff;text-decoration:none;font-weight:700;border-radius:14px;padding:13px 16px;margin:10px 0;box-shadow:0 8px 20px rgba(109,94,252,.25)}
+  .btn.ghost{background:#fff;color:var(--brand);border:1px solid var(--brand);box-shadow:none}
+  .tip{background:var(--brand-soft);border-radius:12px;padding:10px 12px;font-size:13px;color:#3b3268;margin:8px 0}
+  .warn{background:#fff7e6;border-radius:12px;padding:10px 12px;font-size:13px;color:#874d00;margin:8px 0}
+  img.shot{display:block;width:100%;border-radius:12px;border:1px solid var(--line);margin:8px 0;background:#fff}
+  .cap{font-size:12px;color:var(--sub);text-align:center;margin:0 0 10px}
+  code{background:#f0f0f6;border-radius:6px;padding:1px 6px;font-size:13px;color:#3b3268;word-break:break-all}
+  .kbd{display:inline-block;background:#fff;border:1px solid var(--line);border-radius:8px;padding:1px 8px;font-size:13px;font-weight:600}
+  footer{color:var(--sub);font-size:12px;text-align:center;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>语境翻译 · 使用教程</h1>
+    <p class="sub">网页版 1 分钟上手；手机 App 用来开悬浮球。<br>不用记步骤，卡住了回来对照一下。</p>
+  </header>
+
+  <h2><span class="n">1</span>网页版（现在就能用）</h2>
+  <a class="btn" href="./index.html?sharecode=CNR3EMSLA3">打开网页版 →</a>
+  <div class="tip">手机浏览器打开后建议“添加到主屏幕”，以后点图标直达。第一次打开什么都不用填，直接能用。</div>
+
+  <div class="card">
+    <h3>怎么用</h3>
+    <img class="shot" src="./guide/01_home.png" alt="网页版首页">
+    <p class="cap">首页</p>
+    <ol>
+      <li><b>聊天对象</b>：点 <span class="kbd">＋ 新建对象</span>，起个名，写一句对方是谁（例：菲律宾语伴，互称姐弟）。之后同一人的历史对话和偏好都会记住。</li>
+      <li><b>对方发的消息 / 聊天上下文</b>：把对方刚发的英文粘进来。懒得复制就点 <span class="kbd">从剪贴板粘贴</span>，或 <span class="kbd">传截图识别</span>。</li>
+      <li><b>我想表达的意思</b>：用中文写大意（例：不要太想我）。</li>
+      <li><b>我写的英文草稿（可选）</b>：你已经写了英文就贴进来，AI 会先纠错再给地道版。</li>
+      <li>点 <span class="kbd">生成地道回复</span>。</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h3>看完结果怎么挑</h3>
+    <img class="shot" src="./guide/02_result.png" alt="生成结果">
+    <p class="cap">结果页（手机上是一整页，往下滑）</p>
+    <ul>
+      <li>上面先给 <b>对方潜台词</b> 和 <b>关系判定</b>，帮你确认理解没跑偏。</li>
+      <li>下面 3 条不同分寸的回复，带 <b>★</b> 的是最推荐的。</li>
+      <li>每条卡右边三个小按钮：<span class="kbd">＋草稿</span> 攒进草稿箱、<span class="kbd">☆ 收藏</span> 存成自己的语料、<span class="kbd">复制</span> 直接拿去粘。</li>
+      <li>不满意就在 <b>继续调整</b> 里写要求（例：再俏皮一点 / 用第 1 条开头加第 3 条结尾），点 <span class="kbd">按我的意思再改</span> 或 <span class="kbd">重新生成3条</span>。</li>
+      <li>这句聊完了点 <span class="kbd">开始下一句</span>：自动把最推荐的存进草稿箱、清空输入框。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>设置（右上角 ⚙）</h3>
+    <img class="shot" src="./guide/03_settings_top.png" alt="设置页上半">
+    <p class="cap">设置上半：模型模式 + 自定义语料</p>
+    <ul>
+      <li><b>免密钥（默认）</b>：不用填任何东西。免费额度偶尔会提示“触发限流”，等 1–2 分钟再点一次就行。</li>
+      <li><b>填自己的 key</b>：点右边那个按钮，地址和模型已经默认填好 DeepSeek，你只要粘上 API Key，点 <span class="kbd">保存并测试连接</span>，看到“✓ 连接成功”就行。用自己的 key 不限流。</li>
+      <li><b>自定义语料库</b>：把你自己常用的地道表达加进去，之后每次生成都会参考。</li>
+    </ul>
+    <img class="shot" src="./guide/04_settings_backup.png" alt="设置页下半">
+    <p class="cap">设置下半：记忆管理 + 备份</p>
+    <ul>
+      <li><b>记忆管理</b>：导出 / 导入 / 清空。换手机、清缓存前可以先导出。</li>
+      <li><b>备份存到 GitHub 私有仓库</b>（可选）：填一个 Token 就是秒级直写 GitHub。不填也行，自动走云端表 + 每小时镜像到 GitHub。</li>
+    </ul>
+  </div>
+
+  <h2><span class="n">2</span>手机 App + 悬浮球</h2>
+  <a class="btn" href="https://github.com/dasein-chao/context-translator-apk/releases/download/latest/context-translator.apk">下载最新 APK →</a>
+  <div class="tip">用手机浏览器打开上面这个链接下载（不是网页版）。下载完点安装，系统会问是否允许“安装未知应用”，点允许。</div>
+
+  <div class="card">
+    <h3>第一次打开：开两样东西</h3>
+    <ol>
+      <li>引导页点 <span class="kbd">Start using it</span>（或 Skip）。</li>
+      <li>首页 <b>Setup</b> 第一行 <b>Draw over other apps</b>：点右边的 <span class="kbd">Allow</span> → 系统页里打开“允许显示在其他应用的上层”（各家手机叫法略有不同）→ 返回。</li>
+      <li>第二行 <b>Know when you're typing</b>：点 <span class="kbd">Open</span> → 在无障碍列表里找 <b>RMBLR</b>（或显示为“语境翻译”/“RMBLR 悬浮球”）→ 把开关打开 → 可能会弹安全提示，点允许。</li>
+      <li>回到首页，把 <b>Orb</b> 的开关打开。两行都变绿勾以后开关才能开。</li>
+      <li>想让它一直挂在屏幕上，把 <b>Keep it on screen</b> 也打开；不开就只在你点输入框、准备打字时才出现。</li>
+    </ol>
+    <div class="warn">通知权限：Android 13 以上安装后第一次打开会问“允许发送通知”，点允许（悬浮球靠通知保活）。</div>
+  </div>
+
+  <div class="card">
+    <h3>给 App 配翻译模型</h3>
+    <ol>
+      <li>底部导航点 <b>Settings</b> → <b>Models &amp; keys</b>。</li>
+      <li>点 <b>Translation</b> → 选 <b>Anything OpenAI-compatible</b>。</li>
+      <li>Base URL 填 <code>https://api.deepseek.com/v1</code>，模型名填 <code>deepseek-chat</code>，粘贴你的 DeepSeek Key。</li>
+      <li>点 <b>Test connection</b>，显示成功即可。</li>
+    </ol>
+    <div class="tip">这一步必做：App 和网页不共用 key，App 需要自己填一次。你网页用的哪个 key，这里就填同一个。</div>
+  </div>
+
+  <div class="card">
+    <h3>悬浮球怎么用（聊天时）</h3>
+    <ol>
+      <li>在 HelloTalk（或任何聊天 App）里长按对方那条消息 → <b>复制</b>。</li>
+      <li>点一下聊天输入框，悬浮球会出现；点一下球。</li>
+      <li><b>第一次要先双击球</b>，把它从“语音听写”切到“翻译”模式（左上角小字会变）。切一次以后会记住。</li>
+      <li>球读到你剪贴板里的消息，弹出 3 条回复。</li>
+      <li>点其中一条 → 直接填进输入框，球会提示“已填进输入框”；点气泡外面空白处关掉。</li>
+      <li>想换意思：点气泡顶部 <b>＋ 我想表达的意思</b>，写中文，点 <b>按此重生成</b>。</li>
+      <li>不想逐条点，可以再点另一条，内容会追加进同一个输入框，自己删减拼接。</li>
+    </ol>
+  </div>
+
+  <h2><span class="n">3</span>数据存在哪</h2>
+  <div class="card">
+    <p>你的聊天对象、历史对话、草稿、语料、输入内容自动存三层：</p>
+    <ul>
+      <li><b>手机上（实时）</b>：浏览器/App 本机存储。</li>
+      <li><b>云端表（约 1 秒后）</b>：网页和 App 共用一份。</li>
+      <li><b>GitHub 私有仓库（每小时）</b>：<code>dasein-chao/context-translator-data</code>。</li>
+    </ul>
+    <p>换手机、清缓存后重新打开，会自动拉回。两样东西不跟着云走：API Key 和 GitHub Token，只留本机。</p>
+  </div>
+
+  <footer>语境翻译 · 教程页</footer>
+</div>
+</body>
+</html>
