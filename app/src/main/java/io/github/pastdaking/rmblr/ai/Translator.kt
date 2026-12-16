@@ -3,55 +3,85 @@ package io.github.pastdaking.rmblr.ai
 import io.github.pastdaking.rmblr.data.CleanupPreset
 import io.github.pastdaking.rmblr.data.PreferencesManager
 import io.github.pastdaking.rmblr.data.TextProvider
+import org.json.JSONObject
 
 /**
- * Copy something, tap the orb, read it in your language.
+ * 语境翻译内核。
  *
- * The prompt is doing more work than it looks. A translation model handed a stray
- * sentence loves to explain itself — "Sure! Here is the translation:" — or to answer a
- * question it has been handed instead of translating it. Both are useless in a bubble
- * that is meant to be readable at a glance, so both are ruled out explicitly.
+ * 复制对方消息 → 点悬浮球 → 不是逐字翻译，而是给 3 条不同分寸的地道英文回复建议，
+ * 每条带中文回译和地道点拨。Prompt 与已上线的网页版一致。
  */
 object Translator {
 
-    private fun systemPrompt(target: String) =
-        "You are a translation engine. Translate everything the user sends into $target. " +
-            "Output ONLY the translation. Never explain, never comment, never apologise, never " +
-            "add quotes or a preamble. If the text is a question, translate the question rather " +
-            "than answering it. If the text is already in $target, return it unchanged. " +
-            "Keep names, numbers, code, URLs and formatting exactly as they are, and preserve " +
-            "the line breaks of the original."
+    private val systemPrompt = """你是一名「社交语境地道翻译助手」，专为跨语言聊天设计。目标不是逐字翻译，而是让母语者读起来自然、得体、符合当前关系分寸。
 
-    /**
-     * @param into the language to end up in, or null to use the translate-into setting.
-     *        Dictation passes its own, because "write what I say in Japanese" and
-     *        "translate what I copy into English" are two different destinations that
-     *        happen to share one engine.
-     */
+工作流程：
+1. 解析对方潜台词：读懂对方那句话的真实意思、情绪、语气暗示。
+2. 自己判断关系分寸：从对方这句话的用词和语气判断是暧昧拉扯/普通朋友/同学同事/家人哪种，决定语气。判断不准时按偏保守的分寸处理。
+3. 推测用户想回什么：用户复制了对方消息，是想得体回应。基于对方的话，给出用户最可能想表达的几种回应。
+4. 生成 3 条不同分寸的回复：俏皮/温柔/简短三类，标出最推荐的一条。每条附中文回译 + 地道点拨。
+
+关系分寸参考（你自己判断）：
+【暧昧拉扯】俏皮、可调情、敢用 😉 和 miss me；称呼用 Ate/Kuya/Didi；别正式客套。
+【普通朋友】热情自然、带点幽默、不越界。
+【同学/同事】体贴、简短、鼓励为主、不打扰；用 let you get back to... / hang in there / you got this。
+
+中式直译陷阱（命中必须替换）：
+- 不打扰你了 → 不说 I won't disturb you，说 I'll let you get back to it
+- 加油 → 不说 add oil，说 you got this / hang in there
+- 不要太想我 → 不说 don't think about me，说 don't miss me too much
+- 比昨天冷多了 → 不说 more freezing，说 way colder
+
+严格输出 JSON，不要任何 JSON 以外的文字：
+{
+  "replies": [
+    {"style":"风格标签","recommended":true,"en":"英文回复","zh":"中文回译","tip":"地道点拨"},
+    ... 共 3 条，恰好一条 recommended 为 true ...
+  ]
+}"""
+
+    /** 把模型返回的 JSON 格式化成气泡里可读的文本。 */
+    private fun format(raw: String): String = try {
+        val arr = JSONObject(raw).optJSONArray("replies") ?: return raw
+        val sb = StringBuilder()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val star = if (o.optBoolean("recommended", false)) "★ " else ""
+            sb.append("$star${o.optString("style", "回复")}\n")
+            sb.append(o.optString("en", "")).append("\n")
+            val zh = o.optString("zh", "")
+            if (zh.isNotBlank()) sb.append("  $zh\n")
+            val tip = o.optString("tip", "")
+            if (tip.isNotBlank()) sb.append("  · $tip\n")
+            if (i < arr.length() - 1) sb.append("\n")
+        }
+        sb.toString().trim()
+    } catch (e: Exception) {
+        raw // 解析失败就原样显示，不吞掉内容
+    }
+
     suspend fun translate(text: String, prefs: PreferencesManager, into: String? = null): Result<String> {
         val source = text.trim()
-        if (source.isEmpty()) {
-            return Result.failure(IllegalStateException("Nothing to translate. Copy some text first."))
+        if (source.isEmpty()) return Result.failure(IllegalStateException("Nothing to translate. Copy some text first."))
+
+        val call: suspend (String) -> Result<String> = { prompt ->
+            if (prefs.getTextProvider() == TextProvider.GEMINI) {
+                GeminiApiClient.postProcessText(
+                    inputText = source,
+                    apiKey = prefs.getEffectiveApiKey(),
+                    preset = CleanupPreset.CUSTOM,
+                    customPrompt = prompt
+                )
+            } else {
+                OpenAiCompatibleClient.complete(
+                    baseUrl = prefs.getTextBaseUrl(),
+                    apiKey = prefs.getTextApiKey(),
+                    model = prefs.getTextModel(),
+                    systemPrompt = prompt,
+                    userText = source
+                )
+            }
         }
-
-        val target = into?.takeIf { it.isNotBlank() } ?: prefs.getTranslateTarget()
-        val provider = prefs.getTextProvider()
-
-        if (provider == TextProvider.GEMINI) {
-            return GeminiApiClient.postProcessText(
-                inputText = source,
-                apiKey = prefs.getEffectiveApiKey(),
-                preset = CleanupPreset.CUSTOM,
-                customPrompt = systemPrompt(target)
-            ).mapCatching { it.ifBlank { throw IllegalStateException("Gemini returned nothing.") } }
-        }
-
-        return OpenAiCompatibleClient.complete(
-            baseUrl = prefs.getTextBaseUrl(),
-            apiKey = prefs.getTextApiKey(),
-            model = prefs.getTextModel(),
-            systemPrompt = systemPrompt(target),
-            userText = source
-        )
+        return call(systemPrompt).mapCatching { format(it) }
     }
 }
