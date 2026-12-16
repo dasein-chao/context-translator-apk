@@ -60,6 +60,11 @@ object CloudMemory {
             }
             if (local != null) {
                 mergePeople(data, local)
+                if (local.optLong("savedAt") >= data.optLong("savedAt")) {
+                    // 本机刚切过对象：别让远端旧快照把 current 改回去
+                    val lc = local.optString("current", "")
+                    if (lc.isNotBlank()) data.put("current", lc)
+                }
                 if (local.optLong("savedAt") > data.optLong("savedAt")) data.put("savedAt", local.optLong("savedAt"))
             }
             val ed = cache(ctx).edit().putString(K_SNAP, data.toString())
@@ -412,6 +417,9 @@ object CloudMemory {
             val remote = pulled.data
             if (remote != null) {
                 mergePeople(remote, snapIn)
+                val c = snapIn.optString("current", "")
+                if (c.isNotBlank()) remote.put("current", c)
+                if (remote.optLong("savedAt") < savedAt) remote.put("savedAt", savedAt)
                 data = remote
             }
         }
@@ -425,7 +433,7 @@ object CloudMemory {
             for (k in listOf("corpus", "drafts", "inputs", "settings")) {
                 if (!remote.has(k) && snap.has(k)) remote.put(k, snap.opt(k))
             }
-            if (remote.optString("current").isBlank() && snap.optString("current").isNotBlank())
+            if (snap.optString("current").isNotBlank())
                 remote.put("current", snap.optString("current"))
             if (remote.optLong("savedAt") < savedAt) remote.put("savedAt", savedAt)
             remote
