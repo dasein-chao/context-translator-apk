@@ -248,22 +248,22 @@ fun HomeScreen(
     ) {
         ScreenHeader(
             title = "语境翻译",
-            subtitle = if (ready) "Ready. Tap a text box anywhere and the orb shows up."
-                       else "Two permissions to go."
+            subtitle = if (ready) "好了。去聊天 App 复制对方消息，点悬浮球就行。"
+                       else "还差两项权限，按下面顺序开。"
         )
 
-        SectionLabel("Setup")
+        SectionLabel("准备")
 
         Panel {
             SettingRow(
-                label = "Draw over other apps",
-                supporting = if (canOverlay) "Allowed" else "So the orb can sit above what you're typing in",
+                label = "悬浮窗权限",
+                supporting = if (canOverlay) "已允许" else "让悬浮球能浮在聊天窗口上面",
                 icon = if (canOverlay) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 iconTint = if (canOverlay) Good else TextLow,
                 trailing = {
                     if (!canOverlay) {
                         PrimaryAction(
-                            text = "Allow",
+                            text = "去允许",
                             onClick = {
                                 context.startActivity(
                                     Intent(
@@ -280,18 +280,18 @@ fun HomeScreen(
             Hairline(Modifier.padding(vertical = Space.md))
 
             SettingRow(
-                label = "Know when you're typing",
+                label = "无障碍权限",
                 supporting = if (canWatch) {
-                    "On. The orb appears on focus and writes straight into the field."
+                    "已开启。点输入框时出球，点候选直接填进输入框。"
                 } else {
-                    "Turn on RMBLR orb under Accessibility"
+                    "到无障碍列表里打开「语境翻译悬浮球」"
                 },
                 icon = if (canWatch) Icons.Default.CheckCircle else Icons.Default.Accessibility,
                 iconTint = if (canWatch) Good else TextLow,
                 trailing = {
                     if (!canWatch) {
                         PrimaryAction(
-                            text = "Open",
+                            text = "去打开",
                             onClick = {
                                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                             }
@@ -303,10 +303,10 @@ fun HomeScreen(
             Hairline(Modifier.padding(vertical = Space.md))
 
             SettingRow(
-                label = "Orb",
+                label = "悬浮球",
                 supporting = if (ready) {
-                    if (alwaysOn) "Always on screen" else "Shows only while a text field has the cursor"
-                } else "Finish the two steps above first",
+                    if (alwaysOn) "一直挂在屏幕上" else "只在点到输入框时出现"
+                } else "先把上面两项权限开好",
                 icon = Icons.Default.Layers,
                 trailing = {
                     Switch(
@@ -334,8 +334,8 @@ fun HomeScreen(
             Hairline(Modifier.padding(vertical = Space.md))
 
             SettingRow(
-                label = "Keep it on screen",
-                supporting = "Even when nothing has the cursor",
+                label = "一直显示悬浮球",
+                supporting = "不点输入框也挂在屏幕上",
                 icon = Icons.Default.Visibility,
                 trailing = {
                     Switch(
@@ -352,11 +352,11 @@ fun HomeScreen(
             // too. Off by default, and deliberately no effect while "Keep it on screen"
             // is on, because that switch means what it says.
             SettingRow(
-                label = "Only with the keyboard",
+                label = "只在键盘弹出时显示",
                 supporting = when {
-                    alwaysOn -> "Off while Keep it on screen is on"
-                    keyboardOnly -> "Hidden until the keyboard is actually up"
-                    else -> "Show it only while the keyboard is up, not just the cursor"
+                    alwaysOn -> "“一直显示”开着时本项无效"
+                    keyboardOnly -> "键盘弹出前不显示"
+                    else -> "只在键盘真的弹出时显示（不只是输入框有光标）"
                 },
                 icon = Icons.Default.Keyboard,
                 trailing = {
@@ -374,11 +374,11 @@ fun HomeScreen(
             // Translating is a headline feature, not a footnote — it belongs with the
             // switches that decide what the app does, not three screens further down.
             SettingRow(
-                label = "Translate what you copy",
+                label = "复制消息后点球出回复",
                 supporting = if (translateOn) {
-                    if (translationReady) "Copy anything and the orb offers to translate it"
-                    else "Needs a key for $translationProviderLabel"
-                } else "Copy anything and the orb offers to translate it",
+                    if (translationReady) "复制对方消息 → 点悬浮球 → 出 3 条候选"
+                    else "$translationProviderLabel 还没填 Key"
+                } else "复制对方消息 → 点悬浮球 → 出 3 条候选",
                 icon = Icons.Default.Translate,
                 trailing = {
                     Switch(
@@ -394,48 +394,42 @@ fun HomeScreen(
             if (translateOn && !translationReady) {
                 Spacer(Modifier.height(Space.md))
                 Text(
-                    text = "$translationProviderLabel has no key yet, so translating will fail. " +
-                        "Add one under Settings → Models & keys → Translation.",
+                    text = "$translationProviderLabel 还没填 Key，点球会失败。" +
+                        "去底部 Settings → Models & keys → Translation 填一个。",
                     color = Alert,
                     style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(Modifier.height(Space.md))
-                QuietAction(text = "Open Models & keys", onClick = onNavigateToSettings)
+                QuietAction(text = "去填 Key", onClick = onNavigateToSettings)
             }
         }
 
         Spacer(Modifier.height(Space.xxl))
 
-        SectionLabel("Shape and place it")
+        SectionLabel("大小和位置")
 
         // The one thing worth hiding behind a sheet: sizing is a thing you do once,
         // with three fiddly controls, and it does not deserve permanent screen space.
         ValueRow(
-            label = "Size and place",
+            label = "大小和位置",
             value = "$orbSize dp",
-            supporting = if (onLeft) "Left edge" else "Right edge",
+            supporting = if (onLeft) "贴左边" else "贴右边",
             onClick = { showShape = true }
         )
 
         Spacer(Modifier.height(Space.xxl))
 
-        SectionLabel("How to use it")
+        SectionLabel("怎么用")
 
         Panel {
-            Gesture("Tap", "Dictate with your default action.")
+            Gesture("点一下", "读剪贴板里刚复制的消息，弹出 3 条英文回复。")
             Spacer(Modifier.height(Space.md))
-            Gesture("Double tap", "Switch between dictating and translating.")
-            Spacer(Modifier.height(Space.md))
-            Gesture("Hold", "Pick an action — or a language, when translating.")
-            Spacer(Modifier.height(Space.md))
-            Gesture("Flick", "Fire that direction straight away.")
-            Spacer(Modifier.height(Space.md))
-            Gesture("Drag", "Park it wherever you like. It stays there.")
+            Gesture("拖动", "拖到顺手的位置，松手自动贴边。")
         }
 
         Spacer(Modifier.height(Space.xxl))
 
-        SectionLabel("Speak in another language")
+        SectionLabel("语音翻译（用不到可忽略）")
 
         Panel {
             Text(
@@ -465,7 +459,7 @@ fun HomeScreen(
 
         Spacer(Modifier.height(Space.xxl))
 
-        SectionLabel("How it writes")
+        SectionLabel("听写设置（用不到可忽略）")
 
         Panel {
             Text("Mode", color = TextLow, style = MaterialTheme.typography.labelSmall)
@@ -540,7 +534,7 @@ fun HomeScreen(
 
         Spacer(Modifier.height(Space.xxl))
 
-        SectionLabel("Try it")
+        SectionLabel("听写试音（用不到可忽略）")
 
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
