@@ -47,6 +47,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".orb.IntentPromptActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:label="我想表达的意思"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- The orb: an overlay that only appears while a text field has the cursor. -->
         <!--
             Three types on purpose. The service spends almost all its life idle, just

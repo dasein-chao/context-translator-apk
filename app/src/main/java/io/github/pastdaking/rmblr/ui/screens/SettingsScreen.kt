@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -77,6 +78,7 @@ import io.github.pastdaking.rmblr.ui.components.Radius
 import io.github.pastdaking.rmblr.ui.components.SectionLabel
 import io.github.pastdaking.rmblr.ui.components.SettingRow
 import io.github.pastdaking.rmblr.ui.components.Space
+import io.github.pastdaking.rmblr.ui.components.StatusText
 import io.github.pastdaking.rmblr.ui.theme.Accent
 import io.github.pastdaking.rmblr.ui.theme.AccentWash
 import io.github.pastdaking.rmblr.ui.theme.Alert
@@ -112,6 +114,7 @@ private enum class SettingsGroup(
     VOICE("Models & keys", "Who does the listening and the translating, and their keys", Icons.Default.RecordVoiceOver),
     APPEARANCE("Appearance", "Light, dark, OLED black, wallpaper colours", Icons.Default.Palette),
     TYPING("Typing", "Vibration and capitalisation", Icons.Default.Keyboard),
+    BACKUP("Memory backup", "Share one memory with the web app through a private GitHub repo", Icons.Default.Lock),
     UPDATES("Updates", "What version you are on, and whether there is a newer one", Icons.Default.SystemUpdate),
     FEEDBACK("Feedback", "Tell whoever builds this what is broken or missing", Icons.Default.ChatBubbleOutline)
 }
@@ -186,6 +189,7 @@ fun SettingsScreen(
                 SettingsGroup.VOICE -> VoiceSettings(prefsManager)
                 SettingsGroup.APPEARANCE -> AppearanceSettings()
                 SettingsGroup.TYPING -> TypingSettings(prefsManager)
+                SettingsGroup.BACKUP -> BackupSettings(prefsManager)
                 SettingsGroup.UPDATES -> UpdatesSettings(
                     repo = UpdateRepository.getInstance(LocalContext.current)
                 )
@@ -606,6 +610,50 @@ private fun TypingSettings(prefsManager: PreferencesManager) {
                     colors = switchColors()
                 )
             }
+        )
+    }
+}
+
+// ---------------------------------------------------------------- memory backup
+
+/**
+ * 语境记忆放哪儿：填 GitHub 私有仓库 + fine-grained Token（只勾这一个仓库的 Contents 读写），
+ * 悬浮球每次生成前从 latest.json 拉对象背景和历史，点选回复后把这一轮写回去。
+ * 留空则用内置云端表（和网页版默认同一张表）。
+ */
+@Composable
+private fun BackupSettings(prefsManager: PreferencesManager) {
+    var repo by remember { mutableStateOf(prefsManager.getGhRepo()) }
+    var token by remember { mutableStateOf(prefsManager.getGhToken()) }
+
+    Panel {
+        SectionLabel("GitHub private repo")
+        OutlinedTextField(
+            value = repo,
+            onValueChange = { repo = it; prefsManager.setGhRepo(it) },
+            placeholder = { Text("owner/repo  (default: dasein-chao/context-translator-data)", color = TextLow, style = MaterialTheme.typography.bodyMedium) },
+            modifier = Modifier.fillMaxWidth().testTag("gh_repo_input"),
+            singleLine = true,
+            shape = RoundedCornerShape(Radius.control),
+            textStyle = MaterialTheme.typography.bodyMedium,
+            colors = fieldColors()
+        )
+        Spacer(Modifier.height(Space.md))
+        OutlinedTextField(
+            value = token,
+            onValueChange = { token = it; prefsManager.setGhToken(it) },
+            placeholder = { Text("GitHub token (fine-grained, Contents read & write)", color = TextLow, style = MaterialTheme.typography.bodyMedium) },
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth().testTag("gh_token_input"),
+            singleLine = true,
+            shape = RoundedCornerShape(Radius.control),
+            textStyle = MaterialTheme.typography.bodyMedium,
+            colors = fieldColors()
+        )
+        Spacer(Modifier.height(Space.sm))
+        StatusText(
+            text = "留空 = 用内置云端备份。填了 = 和网页共用这份私有仓库里的记忆（latest.json）：生成前拉对象背景和最近对话，点选回复后把这一轮写回去。",
+            color = TextMid
         )
     }
 }

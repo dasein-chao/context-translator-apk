@@ -49,6 +49,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.pastdaking.rmblr.MainActivity
 import io.github.pastdaking.rmblr.R
+import io.github.pastdaking.rmblr.ai.CloudMemory
 import io.github.pastdaking.rmblr.ai.DictationController
 import io.github.pastdaking.rmblr.ai.Translator
 import io.github.pastdaking.rmblr.audio.AudioRecorderManager
@@ -153,6 +154,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private var bubbleReplies by mutableStateOf<List<Translator.Reply>>(emptyList())
     private var bubbleNotice by mutableStateOf<String?>(null)
     private var bubbleError by mutableStateOf<String?>(null)
+    private var bubbleIntent by mutableStateOf("")
+    private var bubbleSource by mutableStateOf("")
+    private var bubblePerson by mutableStateOf("")
 
     /**
      * The clipboard's own change notification. This is the signal that puts the orb on
@@ -610,7 +614,11 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                     working = bubbleWorking,
                     onPick = { pickReply(it) },
                     onCopy = { copyBubble() },
-                    onDismiss = { dismissBubble() }
+                    onDismiss = { dismissBubble() },
+                    intentText = bubbleIntent,
+                    personName = bubblePerson,
+                    onEditIntent = { editIntent() },
+                    onRegenerate = { regenerate() }
                 )
             } else if (menuOpen) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -667,6 +675,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleError = null
         bubbleWorking = true
         bubbleOpen = true
+        bubbleIntent = ""
+        bubbleSource = ""
+        bubblePerson = ""
         expandWindow()
         haptic(14)
 
@@ -676,16 +687,56 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 bubbleError = "剪贴板是空的。先复制对方那句话，再点悬浮球。"
                 return@readClipboardWithFocus
             }
-            scope.launch {
-                val result = withContext(Dispatchers.IO) { Translator.translateReplies(copied, prefs) }
-                bubbleWorking = false
-                result
-                    .onSuccess {
-                        bubbleReplies = it.replies
-                        bubbleText = it.raw
-                    }
-                    .onFailure { bubbleError = it.message ?: "这次没翻出来，再点一下试试。" }
+            bubbleSource = copied
+            generate(copied)
+        }
+    }
+
+    /** 用 source 生成 3 条候选：先拉一次和网页共用的记忆，再把语境 + 意图拼进 prompt。 */
+    private fun generate(source: String) {
+        val intentNow = bubbleIntent
+        bubbleWorking = true
+        bubbleNotice = null
+        bubbleError = null
+        bubbleReplies = emptyList()
+        bubbleText = null
+        val ctx = applicationContext
+        scope.launch {
+            val (name, result) = withContext(Dispatchers.IO) {
+                // 拉不到（没网/令牌没配）不影响生成，继续用本机缓存的记忆
+                runCatching { CloudMemory.refresh(ctx, prefs) }
+                val person = CloudMemory.currentName(ctx)
+                val mem = CloudMemory.memoryBlock(ctx)
+                person to Translator.translateReplies(source, prefs, mem, intentNow)
             }
+            bubblePerson = name
+            bubbleWorking = false
+            result
+                .onSuccess {
+                    bubbleReplies = it.replies
+                    bubbleText = it.raw
+                }
+                .onFailure { bubbleError = it.message ?: "这次没翻出来，再点一下试试。" }
+        }
+    }
+
+    /** 按气泡里填的意图就地重生成，不用再复制一次。 */
+    private fun regenerate() {
+        if (bubbleSource.isBlank() || bubbleWorking) return
+        haptic(12)
+        generate(bubbleSource)
+    }
+
+    /** 悬浮球气泡所在窗口是 FLAG_NOT_FOCUSABLE（不能抢聊天输入框的焦点），里面打不了字，
+     *  所以点「我想表达的意思」弹一个小页面输入，回来立刻重生成。 */
+    private fun editIntent() {
+        haptic(12)
+        IntentPrompt.pending = { text ->
+            bubbleIntent = text
+            if (bubbleSource.isNotBlank()) generate(bubbleSource)
+        }
+        runCatching {
+            startActivity(Intent(this, IntentPromptActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -705,6 +756,12 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         }
         haptic(if (written) 22 else 40)
         bubbleNotice = if (written) "已填进输入框" else "已复制，长按输入框粘贴"
+        // 把这一轮（对方说的 + 我发的）记进和网页共用的记忆里；失败不打扰
+        val them = bubbleSource
+        if (them.isNotBlank()) {
+            val ctx = applicationContext
+            scope.launch { runCatching { CloudMemory.recordRound(ctx, prefs, them, text) } }
+        }
     }
 
     private fun readClipboardWithFocus(then: (String?) -> Unit) {
@@ -749,6 +806,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleReplies = emptyList()
         bubbleNotice = null
         bubbleError = null
+        bubbleIntent = ""
+        bubbleSource = ""
+        bubblePerson = ""
         collapseWindow()
     }
 

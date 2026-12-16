@@ -364,6 +364,10 @@ fun TranslationBubble(
     onPick: (Translator.Reply) -> Unit,
     onCopy: () -> Unit,
     onDismiss: () -> Unit,
+    intentText: String = "",
+    personName: String = "",
+    onEditIntent: () -> Unit = {},
+    onRegenerate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -393,7 +397,7 @@ fun TranslationBubble(
             Text(
                 text = when {
                     error != null -> "没连上"
-                    replies.isNotEmpty() -> "点一条，直接填进输入框"
+                    replies.isNotEmpty() -> "点一条，直接填进输入框" + (if (personName.isNotBlank()) " · 语境：$personName" else "")
                     else -> "地道回复"
                 },
                 color = if (error != null) Alert else TextMid,
@@ -402,6 +406,39 @@ fun TranslationBubble(
             )
 
             Box(modifier = Modifier.height(10.dp))
+
+            if (error == null && (working || replies.isNotEmpty())) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Raised)
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = if (intentText.isBlank()) "＋ 我想表达的意思（点此填写）" else "意图：$intentText",
+                        color = if (intentText.isBlank()) TextMid else TextHigh,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onEditIntent() }
+                            .padding(vertical = 8.dp)
+                    )
+                    Text(
+                        text = "按此重生成",
+                        color = Accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onRegenerate() }
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                    )
+                }
+                Box(modifier = Modifier.height(10.dp))
+            }
 
             when {
                 working -> Text("正在想怎么回…", color = TextMid, fontSize = 15.sp)

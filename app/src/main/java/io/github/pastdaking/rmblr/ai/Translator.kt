@@ -52,6 +52,16 @@ object Translator {
   ]
 }"""
 
+    /** 把共用记忆（对象背景+最近对话）和用户想表达的意思拼进系统提示；都没有就原样返回。 */
+    private fun buildPrompt(memoryBlock: String, intent: String): String {
+        if (memoryBlock.isBlank() && intent.isBlank()) return systemPrompt
+        val sb = StringBuilder(systemPrompt)
+        if (memoryBlock.isNotBlank()) sb.append("\n\n").append(memoryBlock)
+        if (intent.isNotBlank()) sb.append("\n\n【用户想表达的意思（按这个意思来，别偏）】\n").append(intent)
+        sb.append("\n\n仍然只输出上面要求的 JSON，不要输出任何别的文字。")
+        return sb.toString()
+    }
+
     /** 把模型返回的 JSON 格式化成气泡里可读的文本。 */
     private fun format(raw: String): String = try {
         val arr = JSONObject(raw).optJSONArray("replies") ?: return raw
@@ -100,29 +110,35 @@ object Translator {
         list
     }.getOrDefault(emptyList())
 
-    suspend fun translateReplies(text: String, prefs: PreferencesManager): Result<ReplySet> {
+    suspend fun translateReplies(
+        text: String,
+        prefs: PreferencesManager,
+        memoryBlock: String = "",
+        intent: String = ""
+    ): Result<ReplySet> {
         val source = text.trim()
         if (source.isEmpty()) return Result.failure(IllegalStateException("Nothing to translate. Copy some text first."))
+        val prompt = buildPrompt(memoryBlock, intent)
 
-        val call: suspend (String) -> Result<String> = { prompt ->
+        val call: suspend (String) -> Result<String> = { p ->
             if (prefs.getTextProvider() == TextProvider.GEMINI) {
                 GeminiApiClient.postProcessText(
                     inputText = source,
                     apiKey = prefs.getEffectiveApiKey(),
                     preset = CleanupPreset.CUSTOM,
-                    customPrompt = prompt
+                    customPrompt = p
                 )
             } else {
                 OpenAiCompatibleClient.complete(
                     baseUrl = prefs.getTextBaseUrl(),
                     apiKey = prefs.getTextApiKey(),
                     model = prefs.getTextModel(),
-                    systemPrompt = prompt,
+                    systemPrompt = p,
                     userText = source
                 )
             }
         }
-        return call(systemPrompt).mapCatching { raw ->
+        return call(prompt).mapCatching { raw ->
             val replies = parseReplies(raw)
             ReplySet(replies = replies, raw = if (replies.isNotEmpty()) format(raw) else raw)
         }

@@ -320,6 +320,15 @@ class PreferencesManager private constructor(context: Context) {
     fun isAutoCapitalizeEnabled(): Boolean = prefs.getBoolean("auto_capitalize", true)
     fun setAutoCapitalizeEnabled(enabled: Boolean) = prefs.edit().putBoolean("auto_capitalize", enabled).apply()
 
+    // ---- 语境记忆的存放位置（和网页版共用一份） -----------------------------
+    // 填了 GitHub Token 就直连私有仓库 latest.json；留空就用内置云端表。
+
+    fun getGhRepo(): String = prefs.getString("gh_repo", "") ?: ""
+    fun setGhRepo(repo: String) = prefs.edit().putString("gh_repo", repo.trim()).apply()
+
+    fun getGhToken(): String = prefs.getString("gh_token", "") ?: ""
+    fun setGhToken(token: String) = prefs.edit().putString("gh_token", token.trim()).apply()
+
     companion object {
         @Volatile
         private var instance: PreferencesManager? = null

@@ -1,0 +1,302 @@
+package io.github.pastdaking.rmblr.ai
+
+import android.content.Context
+import android.util.Base64
+import io.github.pastdaking.rmblr.data.PreferencesManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * 和网页版共用的一份语境记忆。
+ *
+ * 网页攒下来的「聊天对象 / 背景 / 历史对话 / 收藏 / 草稿」存在：
+ *  - 有 GitHub Token（设置 → Backup）→ 私有仓库 dasein-chao/context-translator-data 的 latest.json
+ *  - 没填 → 内置云端表 ct_backup（和网页同一张）
+ * 悬浮球生成回复前拉一次，把当前对象的背景 + 最近几轮拼进 prompt；
+ * 点选一条回复后把这一轮追加进 history 再推回去。网断了就用本机缓存，不卡生成、不丢历史。
+ */
+object CloudMemory {
+
+    private const val DEF_REPO = "dasein-chao/context-translator-data"
+    private const val BRANCH = "main"
+    private const val CLOUD_HOST = "https://context-translator-41232.app.workbuddy.host"
+    private const val CLOUD_KEY = "wbpk_9TNppRKsHHdWqmJ0Ym7Q7R_Vdk4USy3s3Wyf2em61fCjEIaRi0JCXtf"
+    private const val CACHE = "ct_memory_cache"
+    private const val K_SNAP = "snapshot"
+    private const val K_SHA = "sha"
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    private fun cache(ctx: Context) =
+        ctx.applicationContext.getSharedPreferences(CACHE, Context.MODE_PRIVATE)
+
+    private class Pulled(val data: JSONObject?, val sha: String?)
+
+    // ---------------------------------------------------------------- pull
+
+    /** 拉最新一份记忆进本机缓存。失败返回 false 且不动缓存（生成仍可用旧的）。 */
+    suspend fun refresh(ctx: Context, prefs: PreferencesManager): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = prefs.getGhToken().trim()
+            val repo = prefs.getGhRepo().trim().ifBlank { DEF_REPO }
+            val pulled = if (token.isNotBlank()) fetchGithub(repo, token) else fetchCloud()
+            val data = pulled?.data ?: return@runCatching false
+            val ed = cache(ctx).edit().putString(K_SNAP, data.toString())
+            if (!pulled.sha.isNullOrBlank()) ed.putString(K_SHA, pulled.sha)
+            ed.apply()
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun fetchGithub(repo: String, token: String): Pulled? {
+        val req = Request.Builder()
+            .url("https://api.github.com/repos/$repo/contents/latest.json?ref=$BRANCH&t=${System.currentTimeMillis()}")
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val body = resp.body?.string() ?: return null
+            val j = JSONObject(body)
+            val sha = j.optString("sha", "")
+            val b64 = j.optString("content", "").replace("\n", "").replace("\r", "")
+            if (b64.isBlank()) return null
+            val txt = String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8)
+            val wrap = JSONObject(txt)
+            val data = wrap.optJSONObject("data") ?: wrap
+            return Pulled(data, sha)
+        }
+    }
+
+    private fun fetchCloud(): Pulled? {
+        val req = Request.Builder()
+            .url("$CLOUD_HOST/.cloud/database/rest/ct_backup?select=slot,rev,updated_at,data&t=${System.currentTimeMillis()}")
+            .header("x-wb-webapp-access-key", CLOUD_KEY)
+            .header("Origin", CLOUD_HOST)
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val arr = JSONArray(resp.body?.string() ?: "[]")
+            val row = arr.optJSONObject(0) ?: return null
+            val data = row.optJSONObject("data") ?: return null
+            return Pulled(data, null)
+        }
+    }
+
+    // ---------------------------------------------------------------- read
+
+    /** 拼进 prompt 的语境段：当前对象的背景 + 最近 6 轮。没有记忆返回空串。 */
+    fun memoryBlock(ctx: Context): String {
+        val s = cache(ctx).getString(K_SNAP, null) ?: return ""
+        return runCatching {
+            val snap = JSONObject(s)
+            val p = pickPerson(snap) ?: return@runCatching ""
+            val sb = StringBuilder()
+            val name = p.optString("name", "")
+            val notes = p.optString("notes", "")
+            val addr = p.optString("address", "")
+            if (notes.isNotBlank() || addr.isNotBlank()) {
+                sb.append("【聊天对象背景（据此判断关系和语气）】\n")
+                if (name.isNotBlank()) sb.append(name).append("：")
+                sb.append(listOf(addr, notes).filter { it.isNotBlank() }.joinToString("；"))
+                sb.append("\n\n")
+            }
+            val hist = p.optJSONArray("history")
+            if (hist != null && hist.length() > 0) {
+                sb.append("最近对话：\n")
+                val from = maxOf(0, hist.length() - 6)
+                var n = 0
+                for (i in from until hist.length()) {
+                    val h = hist.optJSONObject(i) ?: continue
+                    n++
+                    sb.append(n).append(". 对方：").append(h.optString("them", ""))
+                        .append(" ｜ 我回：").append(h.optString("mine", "")).append("\n")
+                }
+            }
+            sb.toString().trim()
+        }.getOrDefault("")
+    }
+
+    /** 当前对象的显示名（气泡里标「语境：xxx」）。 */
+    fun currentName(ctx: Context): String {
+        val s = cache(ctx).getString(K_SNAP, null) ?: return ""
+        return runCatching { pickPerson(JSONObject(s))?.optString("name", "") ?: "" }.getOrDefault("")
+    }
+
+    private fun pickPerson(snap: JSONObject): JSONObject? {
+        val people = snap.optJSONArray("people") ?: return null
+        val cur = snap.optString("current", "")
+        var first: JSONObject? = null
+        for (i in 0 until people.length()) {
+            val p = people.optJSONObject(i) ?: continue
+            if (cur.isNotBlank() && p.optString("name") == cur) return p
+            if (first == null) first = p
+        }
+        return first
+    }
+
+    // ---------------------------------------------------------------- write back
+
+    /** 点选一条回复后，把这一轮（对方说的 + 我发的）追加进当前对象的历史并推回去。 */
+    suspend fun recordRound(ctx: Context, prefs: PreferencesManager, them: String, mine: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (them.isBlank() || mine.isBlank()) return@withContext false
+            runCatching {
+                val snap = cache(ctx).getString(K_SNAP, null)?.let { JSONObject(it) } ?: JSONObject()
+                val people = snap.optJSONArray("people") ?: JSONArray().also { snap.put("people", it) }
+                var per = pickPerson(snap)
+                if (per == null) {
+                    per = JSONObject()
+                        .put("name", "默认").put("address", "").put("notes", "")
+                        .put("history", JSONArray()).put("favs", JSONArray())
+                    people.put(per)
+                    snap.put("current", "默认")
+                }
+                val hist = per.optJSONArray("history") ?: JSONArray()
+                hist.put(JSONObject().put("them", them).put("mine", mine).put("ts", System.currentTimeMillis()))
+                val kept = JSONArray()
+                val from = maxOf(0, hist.length() - 30)
+                for (i in from until hist.length()) kept.put(hist.get(i))
+                per.put("history", kept)
+                val savedAt = System.currentTimeMillis()
+                snap.put("savedAt", savedAt)
+                if (!snap.has("v")) snap.put("v", 1)
+                cache(ctx).edit().putString(K_SNAP, snap.toString()).apply()
+                push(ctx, prefs, snap, savedAt)
+            }.getOrDefault(false)
+        }
+
+    private fun push(ctx: Context, prefs: PreferencesManager, snap: JSONObject, savedAt: Long): Boolean {
+        val token = prefs.getGhToken().trim()
+        val repo = prefs.getGhRepo().trim().ifBlank { DEF_REPO }
+        return if (token.isNotBlank()) pushGithub(ctx, repo, token, snap, savedAt) else pushCloud(snap, savedAt)
+    }
+
+    private fun pushGithub(ctx: Context, repo: String, token: String, snapIn: JSONObject, savedAt: Long): Boolean {
+        var sha = cache(ctx).getString(K_SHA, null)
+        var data: JSONObject = snapIn
+        for (round in 0 until 2) {
+            val wrap = JSONObject()
+                .put("savedAt", savedAt)
+                .put("updatedAt", savedAt)
+                .put("data", data)
+            val body = JSONObject()
+                .put("message", "android sync: $savedAt")
+                .put("content", Base64.encodeToString(wrap.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+                .put("branch", BRANCH)
+            if (!sha.isNullOrBlank()) body.put("sha", sha)
+            val req = Request.Builder()
+                .url("https://api.github.com/repos/$repo/contents/latest.json")
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .put(body.toString().toRequestBody(jsonType))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val newSha = runCatching {
+                        JSONObject(resp.body?.string() ?: "{}").optJSONObject("content")?.optString("sha", "")
+                    }.getOrNull()
+                    if (!newSha.isNullOrBlank()) cache(ctx).edit().putString(K_SHA, newSha).apply()
+                    return true
+                }
+                if (resp.code != 409 && resp.code != 422) return false
+            }
+            // 版本冲突：拉最新的，把本机这一轮并进去再用新 sha 推
+            val pulled = fetchGithub(repo, token) ?: return false
+            sha = pulled.sha
+            val remote = pulled.data
+            if (remote != null) {
+                mergePeople(remote, snapIn)
+                data = remote
+            }
+        }
+        return false
+    }
+
+    private fun pushCloud(snap: JSONObject, savedAt: Long): Boolean {
+        val body = JSONObject()
+            .put("slot", "default")
+            .put("data", snap)
+            .put("rev", savedAt)
+            .put("updated_at", savedAt)
+            .toString()
+        val req = Request.Builder()
+            .url("$CLOUD_HOST/.cloud/database/rest/ct_backup")
+            .header("x-wb-webapp-access-key", CLOUD_KEY)
+            .header("Origin", CLOUD_HOST)
+            .header("Prefer", "resolution=merge-duplicates,return=representation")
+            .post(body.toRequestBody(jsonType))
+            .build()
+        return runCatching {
+            http.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
+    /** 把 local 的 people（同名对象的历史/收藏取并集）并进 remote，避免冲突时丢任何一边。 */
+    private fun mergePeople(remote: JSONObject, local: JSONObject) {
+        val rp = remote.optJSONArray("people") ?: JSONArray()
+        val lp = local.optJSONArray("people") ?: return
+        for (i in 0 until lp.length()) {
+            val a = lp.optJSONObject(i) ?: continue
+            var hit: JSONObject? = null
+            for (j in 0 until rp.length()) {
+                val b = rp.optJSONObject(j) ?: continue
+                if (b.optString("name") == a.optString("name")) { hit = b; break }
+            }
+            if (hit == null) {
+                rp.put(a)
+                continue
+            }
+            if (hit.optString("notes").isBlank() && a.optString("notes").isNotBlank()) hit.put("notes", a.optString("notes"))
+            hit.put("history", unionHist(hit.optJSONArray("history"), a.optJSONArray("history")))
+            hit.put("favs", unionFavs(hit.optJSONArray("favs"), a.optJSONArray("favs")))
+        }
+    }
+
+    private fun unionHist(x: JSONArray?, y: JSONArray?): JSONArray {
+        val out = JSONArray()
+        val seen = HashSet<String>()
+        for (arr in listOf(x, y)) {
+            if (arr == null) continue
+            for (i in 0 until arr.length()) {
+                val h = arr.optJSONObject(i) ?: continue
+                val key = h.optString("them") + "\u0001" + h.optString("mine") + "\u0001" + h.optLong("ts")
+                if (seen.add(key)) out.put(h)
+            }
+        }
+        if (out.length() > 30) {
+            val kept = JSONArray()
+            for (i in out.length() - 30 until out.length()) kept.put(out.get(i))
+            return kept
+        }
+        return out
+    }
+
+    private fun unionFavs(x: JSONArray?, y: JSONArray?): JSONArray {
+        val out = JSONArray()
+        val seen = HashSet<String>()
+        for (arr in listOf(x, y)) {
+            if (arr == null) continue
+            for (i in 0 until arr.length()) {
+                val s = arr.optString(i, "")
+                if (s.isNotBlank() && seen.add(s)) out.put(s)
+            }
+        }
+        return out
+    }
+}
