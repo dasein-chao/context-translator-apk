@@ -37,7 +37,11 @@ object OpenAiCompatibleClient {
         systemPrompt: String,
         userText: String
     ): Result<String> = withContext(Dispatchers.IO) {
-        if (baseUrl.isBlank()) return@withContext Result.failure(IllegalStateException("No base URL set for this provider."))
+        if (baseUrl.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("这个接口还没填 Base URL：去 设置 → Models & keys → Translation → Anything OpenAI-compatible，地址填 https://api.deepseek.com/v1。")
+            )
+        }
         if (model.isBlank()) return@withContext Result.failure(IllegalStateException("No model name set for this provider."))
         if (apiKey.isBlank()) return@withContext Result.failure(IllegalStateException("No API key set for this provider."))
 

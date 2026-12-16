@@ -109,9 +109,20 @@ object SpeechToTextClient {
         providerName: String = "That provider"
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) return@withContext Result.failure(IllegalArgumentException("$providerName key cannot be empty."))
+        val base = baseUrl.trim()
+        if (base.isBlank()) {
+            return@withContext Result.failure(
+                IllegalArgumentException("还没填 Base URL。在上面那个地址框里填 https://api.deepseek.com/v1 这样的地址。")
+            )
+        }
+        if (!base.startsWith("http://", ignoreCase = true) && !base.startsWith("https://", ignoreCase = true)) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Base URL 要以 http:// 或 https:// 开头，例如 https://api.deepseek.com/v1")
+            )
+        }
         try {
             val request = Request.Builder()
-                .url(baseUrl.trimEnd('/') + "/models")
+                .url(base.trimEnd('/') + "/models")
                 .header("Authorization", "Bearer $apiKey")
                 .get()
                 .build()

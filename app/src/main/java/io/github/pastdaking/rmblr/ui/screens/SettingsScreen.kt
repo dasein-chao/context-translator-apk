@@ -503,7 +503,7 @@ private fun ProviderKeyField(prefsManager: PreferencesManager, provider: Provide
                     scope.launch {
                         val key = prefsManager.getProviderKey(provider)
                         val res = if (provider.needsKey) {
-                            SpeechToTextClient.testConnection(provider.baseUrl, key, provider.label)
+                            SpeechToTextClient.testConnection(prefsManager.getProviderBaseUrl(provider), key, provider.label)
                         } else {
                             GeminiApiClient.testConnection(key)
                         }
