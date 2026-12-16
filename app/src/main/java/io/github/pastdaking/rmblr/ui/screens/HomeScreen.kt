@@ -247,7 +247,7 @@ fun HomeScreen(
             .testTag("home_screen_content")
     ) {
         ScreenHeader(
-            title = "RMBLR",
+            title = "语境翻译",
             subtitle = if (ready) "Ready. Tap a text box anywhere and the orb shows up."
                        else "Two permissions to go."
         )

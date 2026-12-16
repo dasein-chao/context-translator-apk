@@ -68,7 +68,7 @@ object OrbState {
         return at > 0L && System.currentTimeMillis() - at < windowMs
     }
 
-    private val _mode = MutableStateFlow(OrbMode.DICTATE)
+    private val _mode = MutableStateFlow(OrbMode.TRANSLATE)
     val mode: StateFlow<OrbMode> = _mode.asStateFlow()
 
     fun setMode(mode: OrbMode) {
@@ -156,7 +156,7 @@ class OrbPrefs(context: Context) {
      * Which mode the orb was left in, so a double tap survives the app being killed.
      */
     var mode: OrbMode
-        get() = runCatching { OrbMode.valueOf(prefs.getString("mode", "DICTATE")!!) }
+        get() = runCatching { OrbMode.valueOf(prefs.getString("mode", "TRANSLATE")!!) }
             .getOrDefault(OrbMode.DICTATE)
         set(value) = prefs.edit().putString("mode", value.name).apply()
 

@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
                             // does nothing is worse than one that gives you the link.
                             if (!openUrl(this@MainActivity, newRelease.downloadUrl)) {
                                 copyToClipboard(
-                                    this@MainActivity, "RMBLR download", newRelease.downloadUrl
+                                    this@MainActivity, "语境翻译 下载", newRelease.downloadUrl
                                 )
                             }
                             showUpdate = false
@@ -405,7 +405,7 @@ private fun MicPermissionBanner(onGrant: () -> Unit) {
             )
             Spacer(Modifier.width(Space.md))
             Text(
-                text = "RMBLR needs the microphone to dictate.",
+                text = "语境翻译需要使用麦克风。",
                 color = TextHigh,
                 style = MaterialTheme.typography.bodySmall
             )

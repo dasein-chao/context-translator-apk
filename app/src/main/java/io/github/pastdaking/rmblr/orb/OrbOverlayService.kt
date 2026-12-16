@@ -391,8 +391,8 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                             OrbState.setPhase(OrbPhase.IDLE)
                             cancelledByHold = true
                         } else {
-                            haptic(18)
-                            openMenu()
+                            // 语境翻译：长按不再弹英文扇区菜单（用不到，误触只会困惑）。
+                            haptic(10)
                         }
                     }
                 }
@@ -484,11 +484,12 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                         }
                         recording -> { haptic(12); finishDictation() }
                         translateMode -> { haptic(12); translateClipboard() }
-                        OrbState.mode.value == OrbMode.TRANSLATE -> {
+                        else -> {
+                            // 单击固定=语境翻译：读剪贴板里对方那句话，出 3 条候选。
+                            // 不再走听写/语音翻译（会变红录音，朝不需要且容易误解）。
                             haptic(12)
-                            beginTranslation(orbPrefs.fanLanguages.firstOrNull().orEmpty())
+                            translateClipboard()
                         }
-                        else -> { haptic(12); beginDictation(tones.byId(activeProfile().tap)) }
                     }
                 }
                 dragging = false
@@ -879,7 +880,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 }
                 OrbState.setPhase(
                     if (written) OrbPhase.DONE else OrbPhase.FAILED,
-                    if (written) null else "Copied. Turn on RMBLR in Accessibility to paste for you."
+                    if (written) null else "已复制。在无障碍里打开「语境翻译」即可自动粘贴。"
                 )
                 haptic(if (written) 24 else 40)
             }.onFailure { err ->
@@ -899,7 +900,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(channelId, "RMBLR orb", NotificationManager.IMPORTANCE_MIN).apply {
+                NotificationChannel(channelId, "语境翻译悬浮球", NotificationManager.IMPORTANCE_MIN).apply {
                     description = "Keeps the dictation orb ready while you type"
                 }
             )
@@ -911,7 +912,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
 
 
         val notification: Notification = androidx.core.app.NotificationCompat.Builder(this, channelId)
-            .setContentTitle("RMBLR")
+            .setContentTitle("语境翻译")
             .setContentText("Ready when you tap a text field")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentIntent(open)
