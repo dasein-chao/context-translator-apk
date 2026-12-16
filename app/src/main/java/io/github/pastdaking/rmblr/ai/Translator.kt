@@ -47,12 +47,13 @@ object Translator {
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
             val star = if (o.optBoolean("recommended", false)) "★ " else ""
-            sb.append("$star${o.optString("style", "回复")}\n")
+            val style = o.optString("style", "回复")
+            sb.append(star).append(style).append("\n")
             sb.append(o.optString("en", "")).append("\n")
             val zh = o.optString("zh", "")
-            if (zh.isNotBlank()) sb.append("  $zh\n")
+            if (zh.isNotBlank()) sb.append("  ").append(zh).append("\n")
             val tip = o.optString("tip", "")
-            if (tip.isNotBlank()) sb.append("  · $tip\n")
+            if (tip.isNotBlank()) sb.append("  · ").append(tip).append("\n")
             if (i < arr.length() - 1) sb.append("\n")
         }
         sb.toString().trim()
