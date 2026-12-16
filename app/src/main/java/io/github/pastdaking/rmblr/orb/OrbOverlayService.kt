@@ -149,6 +149,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     // translating whatever is on the clipboard is still useful.
     private var translateMode by mutableStateOf(false)
     private var bubbleOpen by mutableStateOf(false)
+    /** 补充信息页在前台时把悬浮球整层收起来（否则它会盖在编辑页上，朝点不到也看不全）。 */
+    @Volatile
+    private var promptOpen = false
     private var bubbleWorking by mutableStateOf(false)
     private var bubbleText by mutableStateOf<String?>(null)
     private var bubbleReplies by mutableStateOf<List<Translator.Reply>>(emptyList())
@@ -323,8 +326,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 // "Keep it on screen" is an instruction, not a preference to be
                 // second-guessed, so it wins over the keyboard rule rather than being
                 // filtered by it.
-                val show = (OrbState.shouldBeVisible(orbPrefs.requireKeyboard) ||
-                    busy || justCopied || orbPrefs.alwaysVisible) &&
+                val show = !promptOpen &&
+                    (OrbState.shouldBeVisible(orbPrefs.requireKeyboard) ||
+                        busy || justCopied || orbPrefs.alwaysVisible) &&
                     prefs.isFloatingAssistantEnabled()
 
                 translateMode = justCopied &&
@@ -751,15 +755,49 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private fun editIntent() {
         haptic(12)
         IntentPrompt.initial = IntentPrompt.Result(bubbleIntent, bubbleContext, bubbleDraft, bubblePerson)
+        val ctx = applicationContext
         IntentPrompt.pending = { res ->
+            // 回到聊天界面：把悬浮球放出来，按新填的内容重生成。
+            promptOpen = false
+            rootView?.visibility = View.VISIBLE
             bubbleIntent = res.intent
             bubbleContext = res.context
             bubbleDraft = res.draft
-            if (res.person.isNotBlank()) bubblePerson = res.person
-            if (bubbleSource.isNotBlank()) generate(bubbleSource)
+            if (res.person.isNotBlank() && res.person != bubblePerson) {
+                bubblePerson = res.person
+                // 换对象要写回共用记忆；不挡着生成，慢就慢
+                scope.launch { runCatching { CloudMemory.setCurrent(ctx, prefs, res.person) } }
+            }
+            if (bubbleSource.isNotBlank()) {
+                bubbleOpen = true
+                expandWindow()
+                generate(bubbleSource)
+            }
         }
-        runCatching {
-            startActivity(Intent(this, IntentPromptActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        IntentPrompt.cancelled = {
+            // 取消编辑：原气泡原样回来，不重生成
+            promptOpen = false
+            rootView?.visibility = View.VISIBLE
+            if (bubbleSource.isNotBlank()) {
+                bubbleOpen = true
+                expandWindow()
+            }
+        }
+        // 先把悬浮球收起来（它会盖在编辑页上），编辑页是独立 task，提交/取消后回到聊天界面
+        promptOpen = true
+        runCatching { rootView?.visibility = View.GONE }
+        val started = runCatching {
+            startActivity(
+                Intent(this, IntentPromptActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                )
+            )
+        }.isSuccess
+        if (!started) {
+            promptOpen = false
+            IntentPrompt.pending = null
+            IntentPrompt.cancelled = null
+            rootView?.visibility = View.VISIBLE
         }
     }
 

@@ -23,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +37,6 @@ import io.github.pastdaking.rmblr.ui.theme.MyApplicationTheme
 import io.github.pastdaking.rmblr.ui.theme.TextHigh
 import io.github.pastdaking.rmblr.ui.theme.TextMid
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 悬浮球气泡不能输入（窗口刻意不抢焦点），所以补充信息用这个小页面填。 */
@@ -52,6 +50,7 @@ object IntentPrompt {
     )
 
     var pending: ((Result) -> Unit)? = null
+    var cancelled: (() -> Unit)? = null
     var initial: Result = Result()
 }
 
@@ -65,15 +64,32 @@ class IntentPromptActivity : ComponentActivity() {
                     onDone = { res ->
                         val cb = IntentPrompt.pending
                         IntentPrompt.pending = null
-                        finish()
+                        IntentPrompt.cancelled = null
+                        // 先让悬浮球按新内容开始重生成，再关掉本页（关掉后回到原来的聊天 App）
                         cb?.invoke(res)
+                        finish()
                     },
                     onCancel = {
+                        val cb = IntentPrompt.cancelled
                         IntentPrompt.pending = null
+                        IntentPrompt.cancelled = null
+                        cb?.invoke()
                         finish()
                     }
                 )
             }
+        }
+    }
+
+    /** 被切到后台（按 Home / 切应用）也算取消：恢复悬浮球，别把它一直藏着。 */
+    override fun onStop() {
+        super.onStop()
+        if (!isFinishing && !isChangingConfigurations) {
+            val cb = IntentPrompt.cancelled
+            IntentPrompt.pending = null
+            IntentPrompt.cancelled = null
+            cb?.invoke()
+            finish()
         }
     }
 }
@@ -92,7 +108,6 @@ private fun IntentEditor(
     var person by remember { mutableStateOf(initial.person) }
     var people by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var picking by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         people = withContext(Dispatchers.IO) {
@@ -158,14 +173,8 @@ private fun IntentEditor(
             Button(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("取消") }
             Button(
                 onClick = {
-                    scope.launch {
-                        if (person.isNotBlank() && person != initial.person) {
-                            withContext(Dispatchers.IO) {
-                                runCatching { CloudMemory.setCurrent(ctx.applicationContext, prefs, person) }
-                            }
-                        }
-                        onDone(IntentPrompt.Result(intent.trim(), context.trim(), draft.trim(), person))
-                    }
+                    // 立刻提交回悬浮球，不等网络（换对象的记忆写回由悬浮球在后台做）
+                    onDone(IntentPrompt.Result(intent.trim(), context.trim(), draft.trim(), person))
                 },
                 modifier = Modifier.weight(1f)
             ) { Text("按这个重生成") }
