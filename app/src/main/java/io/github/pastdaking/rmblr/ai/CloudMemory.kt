@@ -54,6 +54,14 @@ object CloudMemory {
             val repo = prefs.getGhRepo().trim().ifBlank { DEF_REPO }
             val pulled = if (token.isNotBlank()) fetchGithub(repo, token) else fetchCloud()
             val data = pulled?.data ?: return@runCatching false
+            // 本机缓存里可能有还没推上去的一轮（上次断网）：并集合并进远端，别让远端直接盖掉
+            val local = cache(ctx).getString(K_SNAP, null)?.let {
+                runCatching { JSONObject(it) }.getOrNull()
+            }
+            if (local != null) {
+                mergePeople(data, local)
+                if (local.optLong("savedAt") > data.optLong("savedAt")) data.put("savedAt", local.optLong("savedAt"))
+            }
             val ed = cache(ctx).edit().putString(K_SNAP, data.toString())
             if (!pulled.sha.isNullOrBlank()) ed.putString(K_SHA, pulled.sha)
             ed.apply()
@@ -183,7 +191,7 @@ object CloudMemory {
     private fun push(ctx: Context, prefs: PreferencesManager, snap: JSONObject, savedAt: Long): Boolean {
         val token = prefs.getGhToken().trim()
         val repo = prefs.getGhRepo().trim().ifBlank { DEF_REPO }
-        return if (token.isNotBlank()) pushGithub(ctx, repo, token, snap, savedAt) else pushCloud(snap, savedAt)
+        return if (token.isNotBlank()) pushGithub(ctx, repo, token, snap, savedAt) else pushCloud(ctx, snap, savedAt)
     }
 
     private fun pushGithub(ctx: Context, repo: String, token: String, snapIn: JSONObject, savedAt: Long): Boolean {
@@ -228,10 +236,22 @@ object CloudMemory {
         return false
     }
 
-    private fun pushCloud(snap: JSONObject, savedAt: Long): Boolean {
+    private fun pushCloud(ctx: Context, snap: JSONObject, savedAt: Long): Boolean {
+        // 先拉云端最新一份并合并再写，避免覆盖网页/另一台设备刚写的数据（镜像到 GitHub 之前的 1 小时窗口也不丢）
+        val merged: JSONObject = fetchCloud()?.data?.let { remote ->
+            mergePeople(remote, snap)
+            for (k in listOf("corpus", "drafts", "inputs", "settings")) {
+                if (!remote.has(k) && snap.has(k)) remote.put(k, snap.opt(k))
+            }
+            if (remote.optString("current").isBlank() && snap.optString("current").isNotBlank())
+                remote.put("current", snap.optString("current"))
+            if (remote.optLong("savedAt") < savedAt) remote.put("savedAt", savedAt)
+            remote
+        } ?: snap
+        runCatching { cache(ctx).edit().putString(K_SNAP, merged.toString()).apply() }
         val body = JSONObject()
             .put("slot", "default")
-            .put("data", snap)
+            .put("data", merged)
             .put("rev", savedAt)
             .put("updated_at", savedAt)
             .toString()
