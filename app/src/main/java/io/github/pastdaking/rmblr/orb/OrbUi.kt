@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,10 +53,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.pastdaking.rmblr.ai.Translator
 import io.github.pastdaking.rmblr.ui.theme.Accent
 import io.github.pastdaking.rmblr.ui.theme.Alert
 import io.github.pastdaking.rmblr.ui.theme.Good
 import io.github.pastdaking.rmblr.ui.theme.Ink
+import io.github.pastdaking.rmblr.ui.theme.Line
+import io.github.pastdaking.rmblr.ui.theme.Raised
 import io.github.pastdaking.rmblr.ui.theme.Scrim
 import io.github.pastdaking.rmblr.ui.theme.OnAccent
 import io.github.pastdaking.rmblr.ui.theme.Surface
@@ -353,9 +357,11 @@ fun OrbToast(text: String, tint: Color = TextHigh, modifier: Modifier = Modifier
 @Composable
 fun TranslationBubble(
     text: String?,
+    replies: List<Translator.Reply>,
+    notice: String?,
     error: String?,
     working: Boolean,
-    targetLanguage: String,
+    onPick: (Translator.Reply) -> Unit,
     onCopy: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -385,7 +391,11 @@ fun TranslationBubble(
                 .padding(18.dp)
         ) {
             Text(
-                text = if (error != null) "Couldn't translate" else "In $targetLanguage",
+                text = when {
+                    error != null -> "没连上"
+                    replies.isNotEmpty() -> "点一条，直接填进输入框"
+                    else -> "地道回复"
+                },
                 color = if (error != null) Alert else TextMid,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -394,8 +404,18 @@ fun TranslationBubble(
             Box(modifier = Modifier.height(10.dp))
 
             when {
-                working -> Text("Translating…", color = TextMid, fontSize = 15.sp)
+                working -> Text("正在想怎么回…", color = TextMid, fontSize = 15.sp)
                 error != null -> Text(error, color = TextHigh, fontSize = 15.sp)
+                replies.isNotEmpty() -> Column(
+                    modifier = Modifier
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    replies.forEachIndexed { i, r ->
+                        if (i > 0) Box(modifier = Modifier.height(10.dp))
+                        ReplyCard(r, onPick)
+                    }
+                }
                 else -> Text(
                     text = text.orEmpty(),
                     color = TextHigh,
@@ -406,14 +426,54 @@ fun TranslationBubble(
                 )
             }
 
-            if (!working && error == null && !text.isNullOrBlank()) {
+            if (!working && notice != null) {
+                Box(modifier = Modifier.height(8.dp))
+                Text(notice, color = Good, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+
+            if (!working && error == null && (!text.isNullOrBlank() || replies.isNotEmpty())) {
                 Box(modifier = Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    BubbleAction("Copy", onCopy)
+                    BubbleAction("复制全文", onCopy)
                     Box(modifier = Modifier.width(8.dp))
-                    BubbleAction("Close", onDismiss)
+                    BubbleAction("关闭", onDismiss)
                 }
             }
+        }
+    }
+}
+
+/** 一条可点的回复候选：点下去把英文填进正在输入的框里。 */
+@Composable
+private fun ReplyCard(r: Translator.Reply, onPick: (Translator.Reply) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Raised)
+            .border(
+                width = if (r.recommended) 1.5.dp else 1.dp,
+                color = if (r.recommended) Accent else Line,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable { onPick(r) }
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = if (r.recommended) "★ ${r.style} · 最推荐" else r.style,
+            color = if (r.recommended) Accent else TextMid,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Box(modifier = Modifier.height(4.dp))
+        Text(r.en, color = TextHigh, fontSize = 16.sp)
+        if (r.zh.isNotBlank()) {
+            Box(modifier = Modifier.height(2.dp))
+            Text(r.zh, color = TextMid, fontSize = 13.sp)
+        }
+        if (r.tip.isNotBlank()) {
+            Box(modifier = Modifier.height(2.dp))
+            Text("· ${r.tip}", color = TextMid, fontSize = 12.sp)
         }
     }
 }

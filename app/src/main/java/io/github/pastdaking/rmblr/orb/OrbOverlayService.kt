@@ -150,6 +150,8 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private var bubbleOpen by mutableStateOf(false)
     private var bubbleWorking by mutableStateOf(false)
     private var bubbleText by mutableStateOf<String?>(null)
+    private var bubbleReplies by mutableStateOf<List<Translator.Reply>>(emptyList())
+    private var bubbleNotice by mutableStateOf<String?>(null)
     private var bubbleError by mutableStateOf<String?>(null)
 
     /**
@@ -602,9 +604,11 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             if (bubbleOpen) {
                 TranslationBubble(
                     text = bubbleText,
+                    replies = bubbleReplies,
+                    notice = bubbleNotice,
                     error = bubbleError,
                     working = bubbleWorking,
-                    targetLanguage = prefs.getTranslateTarget(),
+                    onPick = { pickReply(it) },
                     onCopy = { copyBubble() },
                     onDismiss = { dismissBubble() }
                 )
@@ -658,6 +662,8 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
      */
     private fun translateClipboard() {
         bubbleText = null
+        bubbleReplies = emptyList()
+        bubbleNotice = null
         bubbleError = null
         bubbleWorking = true
         bubbleOpen = true
@@ -667,17 +673,38 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         readClipboardWithFocus { copied ->
             if (copied.isNullOrBlank()) {
                 bubbleWorking = false
-                bubbleError = "Nothing on the clipboard. Copy some text, then tap the orb."
+                bubbleError = "剪贴板是空的。先复制对方那句话，再点悬浮球。"
                 return@readClipboardWithFocus
             }
             scope.launch {
-                val result = withContext(Dispatchers.IO) { Translator.translate(copied, prefs) }
+                val result = withContext(Dispatchers.IO) { Translator.translateReplies(copied, prefs) }
                 bubbleWorking = false
                 result
-                    .onSuccess { bubbleText = it }
-                    .onFailure { bubbleError = it.message ?: "Could not translate that." }
+                    .onSuccess {
+                        bubbleReplies = it.replies
+                        bubbleText = it.raw
+                    }
+                    .onFailure { bubbleError = it.message ?: "这次没翻出来，再点一下试试。" }
             }
         }
+    }
+
+    /**
+     * 点选一条候选：把英文直接写进当前聚焦的输入框（无障碍 ACTION_PASTE）。
+     * 气泡保持打开，可以再点另一条往后拼，或者点空白处关掉。
+     */
+    private fun pickReply(reply: Translator.Reply) {
+        val text = reply.en.trim()
+        if (text.isEmpty()) return
+        val watcher = FieldWatcherService.instance
+        val written = watcher?.insertAtCursor(text) == true
+        if (!written) {
+            runCatching {
+                clipboard?.setPrimaryClip(ClipData.newPlainText("RMBLR", text))
+            }
+        }
+        haptic(if (written) 22 else 40)
+        bubbleNotice = if (written) "已填进输入框" else "已复制，长按输入框粘贴"
     }
 
     private fun readClipboardWithFocus(then: (String?) -> Unit) {
@@ -719,6 +746,8 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleOpen = false
         bubbleWorking = false
         bubbleText = null
+        bubbleReplies = emptyList()
+        bubbleNotice = null
         bubbleError = null
         collapseWindow()
     }

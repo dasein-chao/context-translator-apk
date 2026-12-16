@@ -13,6 +13,18 @@ import org.json.JSONObject
  */
 object Translator {
 
+    /** 一条候选回复。 */
+    data class Reply(
+        val style: String,
+        val en: String,
+        val zh: String,
+        val tip: String,
+        val recommended: Boolean
+    )
+
+    /** 一次翻译的结果：结构化候选 + 供复制/兜底显示的整段文本。 */
+    data class ReplySet(val replies: List<Reply>, val raw: String)
+
     private val systemPrompt = """你是一名「社交语境地道翻译助手」，专为跨语言聊天设计。目标不是逐字翻译，而是让母语者读起来自然、得体、符合当前关系分寸。
 
 工作流程：
@@ -59,6 +71,61 @@ object Translator {
         sb.toString().trim()
     } catch (e: Exception) {
         raw // 解析失败就原样显示，不吞掉内容
+    }
+
+    /**
+     * 解析模型输出的 JSON。模型偶尔会包一层 ```json 代码块或前后加闲话，
+     * 所以先截取第一个 { 到最后一个 } 再解析；还解析不了就返回空列表走原文兜底。
+     */
+    private fun parseReplies(raw: String): List<Reply> = runCatching {
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        if (start < 0 || end <= start) return emptyList()
+        val arr = JSONObject(raw.substring(start, end + 1)).optJSONArray("replies") ?: return emptyList()
+        val list = ArrayList<Reply>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val en = o.optString("en", "")
+            if (en.isBlank()) continue
+            list.add(
+                Reply(
+                    style = o.optString("style", "回复"),
+                    en = en,
+                    zh = o.optString("zh", ""),
+                    tip = o.optString("tip", ""),
+                    recommended = o.optBoolean("recommended", false)
+                )
+            )
+        }
+        list
+    }.getOrDefault(emptyList())
+
+    suspend fun translateReplies(text: String, prefs: PreferencesManager): Result<ReplySet> {
+        val source = text.trim()
+        if (source.isEmpty()) return Result.failure(IllegalStateException("Nothing to translate. Copy some text first."))
+
+        val call: suspend (String) -> Result<String> = { prompt ->
+            if (prefs.getTextProvider() == TextProvider.GEMINI) {
+                GeminiApiClient.postProcessText(
+                    inputText = source,
+                    apiKey = prefs.getEffectiveApiKey(),
+                    preset = CleanupPreset.CUSTOM,
+                    customPrompt = prompt
+                )
+            } else {
+                OpenAiCompatibleClient.complete(
+                    baseUrl = prefs.getTextBaseUrl(),
+                    apiKey = prefs.getTextApiKey(),
+                    model = prefs.getTextModel(),
+                    systemPrompt = prompt,
+                    userText = source
+                )
+            }
+        }
+        return call(systemPrompt).mapCatching { raw ->
+            val replies = parseReplies(raw)
+            ReplySet(replies = replies, raw = if (replies.isNotEmpty()) format(raw) else raw)
+        }
     }
 
     suspend fun translate(text: String, prefs: PreferencesManager, into: String? = null): Result<String> {
