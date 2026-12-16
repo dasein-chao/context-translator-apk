@@ -37,6 +37,14 @@
     <p class="sub">网页版 1 分钟上手；手机 App 用来开悬浮球。<br>不用记步骤，卡住了回来对照一下。</p>
   </header>
 
+  <div class="card" style="border:2px solid var(--brand)">
+    <h3 style="margin-top:0">30 秒速查（聊天时）</h3>
+    <p style="margin:4px 0"><b>1.</b> 长按对方消息 → <b>复制</b></p>
+    <p style="margin:4px 0"><b>2.</b> 点聊天输入框 → 点一下<b>悬浮球</b></p>
+    <p style="margin:4px 0"><b>3.</b> 弹出 3 条英文 → <b>点一条</b>，直接填进输入框</p>
+    <p style="margin:4px 0;color:var(--sub);font-size:13px">点球没反应？看最下面「常见卡住」。</p>
+  </div>
+
   <h2><span class="n">1</span>网页版（现在就能用）</h2>
   <a class="btn" href="./index.html?sharecode=CNR3EMSLA3">打开网页版 →</a>
   <div class="tip">手机浏览器打开后建议“添加到主屏幕”，以后点图标直达。第一次打开什么都不用填，直接能用。</div>
@@ -86,42 +94,63 @@
 
   <h2><span class="n">2</span>手机 App + 悬浮球</h2>
   <a class="btn" href="https://github.com/dasein-chao/context-translator-apk/releases/download/latest/context-translator.apk">下载最新 APK →</a>
-  <div class="tip">用手机浏览器打开上面这个链接下载（不是网页版）。下载完点安装，系统会问是否允许“安装未知应用”，点允许。</div>
+  <div class="tip">用手机浏览器打开这个链接下载。装过一次以后，更新只要再点同一个链接<b>覆盖安装</b>，不用卸载、不用重开权限。</div>
 
   <div class="card">
-    <h3>第一次打开：开两样东西</h3>
+    <h3>安装</h3>
     <ol>
-      <li>引导页点 <span class="kbd">Start using it</span>（或 Skip）。</li>
-      <li>首页 <b>Setup</b> 第一行 <b>Draw over other apps</b>：点右边的 <span class="kbd">Allow</span> → 系统页里打开“允许显示在其他应用的上层”（各家手机叫法略有不同）→ 返回。</li>
-      <li>第二行 <b>Know when you're typing</b>：点 <span class="kbd">Open</span> → 在无障碍列表里找 <b>RMBLR</b>（或显示为“语境翻译”/“RMBLR 悬浮球”）→ 把开关打开 → 可能会弹安全提示，点允许。</li>
-      <li>回到首页，把 <b>Orb</b> 的开关打开。两行都变绿勾以后开关才能开。</li>
-      <li>想让它一直挂在屏幕上，把 <b>Keep it on screen</b> 也打开；不开就只在你点输入框、准备打字时才出现。</li>
+      <li>点上面的链接下载 APK。</li>
+      <li>打开安装。华为/小米提示「未备案 / 未知来源 / 风险」时选<b>继续安装</b>，这是非应用商店应用的例行提醒。</li>
+      <li>如果手机里还有旧名字的 <b>RMBLR</b>，装完新包「语境翻译」后可以把它卸载掉（不影响数据）。</li>
     </ol>
-    <div class="warn">通知权限：Android 13 以上安装后第一次打开会问“允许发送通知”，点允许（悬浮球靠通知保活）。</div>
   </div>
 
   <div class="card">
-    <h3>给 App 配翻译模型</h3>
+    <h3>第一次打开：开两样权限</h3>
     <ol>
-      <li>底部导航点 <b>Settings</b> → <b>Models &amp; keys</b>。</li>
+      <li>首页「准备」第一行 <b>悬浮窗权限</b>：点右边的「去允许」→ 打开「显示在其他应用上层」开关 → 返回。</li>
+      <li>第二行 <b>无障碍权限</b>：点「去打开」→ 在无障碍列表里找 <b>语境翻译悬浮球</b> → 打开开关 → 弹安全提示点允许。</li>
+      <li>回到首页，把 <b>悬浮球</b> 的开关打开（两项权限都变绿勾后才能开）。</li>
+      <li>可选：把「一直显示悬浮球」也打开，球就一直挂在屏幕上；不开也行，点输入框时它自己出现。</li>
+      <li>「复制消息后点球出回复」保持打开。</li>
+    </ol>
+    <div class="warn">Android 13 以上第一次打开会问「允许发送通知」，点允许（悬浮球靠通知保活）。</div>
+  </div>
+
+  <div class="card">
+    <h3>填一次翻译 Key（必做）</h3>
+    <ol>
+      <li>底部导航最右边那个齿轮（Settings）→ 找 <b>Models &amp; keys</b>。</li>
       <li>点 <b>Translation</b> → 选 <b>Anything OpenAI-compatible</b>。</li>
       <li>Base URL 填 <code>https://api.deepseek.com/v1</code>，模型名填 <code>deepseek-chat</code>，粘贴你的 DeepSeek Key。</li>
-      <li>点 <b>Test connection</b>，显示成功即可。</li>
+      <li>点 <b>Test connection</b>，显示成功就行。填一次以后记住。</li>
     </ol>
-    <div class="tip">这一步必做：App 和网页不共用 key，App 需要自己填一次。你网页用的哪个 key，这里就填同一个。</div>
+    <div class="tip">换新包名后 Key 要重填一次；记忆（聊天对象、历史对话）不用管，联网会自己从云端拉回来。</div>
   </div>
 
   <div class="card">
     <h3>悬浮球怎么用（聊天时）</h3>
     <ol>
-      <li>在 HelloTalk（或任何聊天 App）里长按对方那条消息 → <b>复制</b>。</li>
-      <li>点一下聊天输入框，悬浮球会出现；点一下球。</li>
-      <li><b>第一次要先双击球</b>，把它从“语音听写”切到“翻译”模式（左上角小字会变）。切一次以后会记住。</li>
-      <li>球读到你剪贴板里的消息，弹出 3 条回复。</li>
-      <li>点其中一条 → 直接填进输入框，球会提示“已填进输入框”；点气泡外面空白处关掉。</li>
-      <li>想换意思：点气泡顶部 <b>＋ 我想表达的意思</b>，写中文，点 <b>按此重生成</b>。</li>
-      <li>不想逐条点，可以再点另一条，内容会追加进同一个输入框，自己删减拼接。</li>
+      <li>在 HelloTalk 里长按对方那条消息 → <b>复制</b>。</li>
+      <li>点一下聊天输入框，悬浮球出现；<b>点一下球</b>（不用双击、不用长按）。</li>
+      <li>球读剪贴板，弹出 <b>3 条英文回复</b>，带 ★ 的最推荐。</li>
+      <li><b>点一条</b> → 直接填进输入框。点气泡外面空白处关掉气泡。</li>
+      <li>想换意思：点气泡顶部 <b>＋ 我想表达的意思</b> → 用中文写你想表达的（例：今晚不聊了，明天再说）→ 点 <b>按此重生成</b>。</li>
+      <li>想拼着用：再点另一条，会追加进同一个输入框，自己删减。</li>
     </ol>
+    <div class="warn">现在点球不会再录音变红，长按也不会弹英文菜单——那些旧手势都去掉了，单击就是「读剪贴板出回复」。</div>
+    <img class="shot" src="./guide/02_result.png" alt="候选回复示意">
+    <p class="cap">弹出的 3 条候选长这样（图为网页版，App 气泡同逻辑：★ 最推荐、每条可点）</p>
+  </div>
+
+  <div class="card">
+    <h3>常见卡住</h3>
+    <ul>
+      <li><b>点球提示「剪贴板是空的」</b>：先复制对方消息，再点球。</li>
+      <li><b>点球后报错 / 一直转圈</b>：多半是没填 Key，或 Key 余额/网络问题，按上面「填一次翻译 Key」查一遍。</li>
+      <li><b>球不见了</b>：回首页看「悬浮球」开关是否还开着；华为若把后台杀了，去 设置 → 应用 → 语境翻译 → 耗电管理 → 允许后台活动。</li>
+      <li><b>点了候选没填进输入框</b>：先点一下输入框让光标在闪；再确认无障碍权限还开着。</li>
+    </ul>
   </div>
 
   <h2><span class="n">3</span>数据存在哪</h2>
