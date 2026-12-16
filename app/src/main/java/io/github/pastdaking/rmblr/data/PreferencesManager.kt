@@ -133,6 +133,8 @@ class PreferencesManager private constructor(context: Context) {
         prefs.edit().putString("provider_key_${provider.name}", key.trim()).apply()
         _groqKeyFlow.value = key.trim()
         _textKeyFlow.value = key.trim()
+        // 自定义接口的 Key 填进来之后，兜底条件可能刚好凑齐：刷新「当前翻译引擎」。
+        _textProviderFlow.value = getTextProvider()
     }
 
     /**
@@ -149,6 +151,7 @@ class PreferencesManager private constructor(context: Context) {
 
     fun setProviderBaseUrl(provider: Provider, url: String) {
         prefs.edit().putString("provider_base_${provider.name}", url.trim()).apply()
+        if (provider == Provider.CUSTOM) _textProviderFlow.value = getTextProvider()
     }
 
     fun getEngineKey(engine: TranscriptionEngine): String = getProviderKey(engine.provider)
@@ -282,9 +285,46 @@ class PreferencesManager private constructor(context: Context) {
 
     // ---- text provider --------------------------------------------------
 
-    fun getTextProvider(): TextProvider = TextProvider.from(prefs.getString("text_provider", null))
+    fun getTextProvider(): TextProvider {
+        val chosen = TextProvider.from(prefs.getString("text_provider", null))
+        // 兜底：把自定义接口的 Key / Base URL / 模型都填好了，却忘了点一下
+        // 「Anything OpenAI-compatible」把它设为当前引擎。只要 Gemini 自己没有 Key，
+        // 就直接按这份填好的自定义配置走，免得一翻译就报 "Gemini API Key is missing"。
+        if (chosen == TextProvider.GEMINI) {
+            val geminiKey = getProviderKey(Provider.GEMINI)
+            val customKey = getProviderKey(Provider.CUSTOM)
+            val customUrl = prefs.getString("provider_base_${Provider.CUSTOM.name}", "").orEmpty()
+            if (geminiKey.isBlank() && customKey.isNotBlank() && customUrl.isNotBlank()) {
+                var customModel = prefs.getString("text_model_${TextProvider.CUSTOM.name}", "").orEmpty()
+                if (customModel.isBlank()) {
+                    // 旧版设置页 bug：在自定义面板里填的模型名被存到了当时选中的 Gemini 名下。
+                    // 自定义地址和 Key 都填了、Gemini 又没 Key，这份模型名只可能是给自定义接口的。
+                    val misplaced = prefs.getString("text_model_${TextProvider.GEMINI.name}", "").orEmpty()
+                    if (misplaced.isNotBlank()) {
+                        customModel = misplaced
+                        prefs.edit().putString("text_model_${TextProvider.CUSTOM.name}", misplaced.trim()).apply()
+                    }
+                }
+                if (customModel.isNotBlank()) {
+                    prefs.edit().putString("text_provider", TextProvider.CUSTOM.name).apply()
+                    return TextProvider.CUSTOM
+                }
+            }
+        }
+        return chosen
+    }
 
     fun setTextProvider(provider: TextProvider) {
+        val old = getTextProvider()
+        if (provider == TextProvider.CUSTOM && old != TextProvider.CUSTOM) {
+            // 旧版设置页会把在「自定义接口」面板里输入的模型名存到上一个 provider 名下
+            // （填的时候当前引擎还是 Gemini）。切过来时把这份模型名接过来，免得白填。
+            val had = prefs.getString("text_model_${provider.name}", "").orEmpty()
+            val prev = prefs.getString("text_model_${old.name}", "").orEmpty()
+            if (had.isBlank() && prev.isNotBlank()) {
+                prefs.edit().putString("text_model_${provider.name}", prev.trim()).apply()
+            }
+        }
         prefs.edit().putString("text_provider", provider.name).apply()
         _textProviderFlow.value = provider
     }
@@ -298,14 +338,19 @@ class PreferencesManager private constructor(context: Context) {
 
     fun setTextBaseUrl(url: String) = setProviderBaseUrl(getTextProvider().provider, url)
 
-    fun getTextModel(): String {
-        val provider = getTextProvider()
+    fun getTextModel(): String = getTextModelFor(getTextProvider())
+
+    /** 某个文本 provider 的模型名（设置页可能正在看一个还没选中的 provider）。 */
+    fun getTextModelFor(provider: TextProvider): String {
         val stored = prefs.getString("text_model_${provider.name}", "") ?: ""
         return stored.ifBlank { provider.defaultModel }
     }
 
-    fun setTextModel(model: String) {
-        prefs.edit().putString("text_model_${getTextProvider().name}", model.trim()).apply()
+    fun setTextModel(model: String) = setTextModelFor(getTextProvider(), model)
+
+    fun setTextModelFor(provider: TextProvider, model: String) {
+        prefs.edit().putString("text_model_${provider.name}", model.trim()).apply()
+        if (provider == TextProvider.CUSTOM) _textProviderFlow.value = getTextProvider()
     }
 
     fun isHapticEnabled(): Boolean = prefs.getBoolean("haptic_feedback", true)

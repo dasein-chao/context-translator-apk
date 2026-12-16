@@ -260,16 +260,16 @@ private fun VoiceSettings(prefsManager: PreferencesManager) {
 
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         ValueRow(
-            label = "Dictation",
+            label = "听写（语音）",
             value = engine.label,
-            supporting = "${engine.provider.label}${if (dictationReady) "" else " — key needed"}",
+            supporting = "${engine.provider.label}${if (dictationReady) "" else " — 还没填 Key"}",
             valueTint = if (dictationReady) Accent else Alert,
             onClick = { sheet = OpenSheet.DICTATION }
         )
         ValueRow(
-            label = "Translation",
+            label = "翻译引擎",
             value = textProvider.label,
-            supporting = "${textProvider.provider.label}${if (translationReady) "" else " — key needed"}",
+            supporting = "${textProvider.provider.label}${if (translationReady) "" else " — 还没填 Key"}",
             valueTint = if (translationReady) Accent else Alert,
             onClick = { sheet = OpenSheet.TRANSLATION }
         )
@@ -287,7 +287,7 @@ private fun VoiceSettings(prefsManager: PreferencesManager) {
 
     when (sheet) {
         OpenSheet.DICTATION -> ModelSheet(
-            title = "What does the listening",
+            title = "用什么来听写",
             prefsManager = prefsManager,
             providers = TranscriptionEngine.values().map { it.provider }.distinct(),
             selectedProvider = engine.provider,
@@ -301,20 +301,30 @@ private fun VoiceSettings(prefsManager: PreferencesManager) {
                 TranscriptionEngine.values().firstOrNull { it.provider == p }
                     ?.let { prefsManager.setEngineModel(it, value) }
             },
+            onTestSuccess = { p ->
+                TranscriptionEngine.values().firstOrNull { it.provider == p }?.let { prefsManager.setEngine(it) }
+            },
             onDismiss = { sheet = null }
         )
 
         OpenSheet.TRANSLATION -> ModelSheet(
-            title = "What does the translating",
+            title = "用什么来翻译",
             prefsManager = prefsManager,
             providers = TextProvider.values().map { it.provider }.distinct(),
             selectedProvider = textProvider.provider,
             modelsFor = { p -> TextProvider.values().filter { it.provider == p }
                 .map { ModelChoice(it.label, it.blurb, it == textProvider) { prefsManager.setTextProvider(it) } } },
             editableModelValue = { p ->
-                if (p.editableModel) prefsManager.getTextModel() else null
+                TextProvider.values().firstOrNull { it.provider == p && p.editableModel }
+                    ?.let { prefsManager.getTextModelFor(it) }
             },
-            onEditableModelChange = { _, value -> prefsManager.setTextModel(value) },
+            onEditableModelChange = { p, value ->
+                TextProvider.values().firstOrNull { it.provider == p }
+                    ?.let { prefsManager.setTextModelFor(it, value) }
+            },
+            onTestSuccess = { p ->
+                TextProvider.values().firstOrNull { it.provider == p }?.let { prefsManager.setTextProvider(it) }
+            },
             onDismiss = { sheet = null }
         )
 
@@ -334,12 +344,18 @@ private fun VoiceSettings(prefsManager: PreferencesManager) {
             )
         }
 
-        OpenSheet.TARGET -> RmblrSheet("Translate into", { sheet = null }) {
+        OpenSheet.TARGET -> RmblrSheet("翻译成（仅听写/语音用）", { sheet = null }) {
             LanguageEntry(
                 value = target,
                 onValueChange = { prefsManager.setTranslateTarget(it) },
                 suggestions = SUGGESTED_LANGUAGES,
                 placeholder = "English"
+            )
+            Spacer(Modifier.height(Space.md))
+            Text(
+                text = "这一项只影响听写/语音翻译：把你说的话翻成哪种语言。悬浮球的语境翻译不用它——它读懂对方消息后直接给你英文回复。要中文就点 Chinese 或输入 Chinese。",
+                color = TextMid,
+                style = MaterialTheme.typography.bodySmall
             )
         }
 
@@ -373,7 +389,8 @@ private fun ModelSheet(
     modelsFor: (Provider) -> List<ModelChoice>,
     editableModelValue: (Provider) -> String?,
     onEditableModelChange: (Provider, String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onTestSuccess: (Provider) -> Unit = {}
 ) {
     // Which provider's shelf you are LOOKING at, which is not the same as the one in
     // use — you can browse Mistral's models without abandoning Gemini until you tap one.
@@ -401,7 +418,7 @@ private fun ModelSheet(
 
         Spacer(Modifier.height(Space.lg))
 
-        ProviderKeyField(prefsManager, viewing)
+        ProviderKeyField(prefsManager, viewing, onTestSuccess = { onTestSuccess(viewing) })
 
         // Only the do-it-yourself provider has an address worth typing; every other one
         // already knows where it lives.
@@ -459,7 +476,11 @@ private fun ModelSheet(
 
 /** The key for one provider, entered once and used by everything that provider does. */
 @Composable
-private fun ProviderKeyField(prefsManager: PreferencesManager, provider: Provider) {
+private fun ProviderKeyField(
+    prefsManager: PreferencesManager,
+    provider: Provider,
+    onTestSuccess: () -> Unit = {}
+) {
     val scope = rememberCoroutineScope()
     var input by remember(provider) { mutableStateOf(prefsManager.getProviderKey(provider)) }
     var reveal by remember { mutableStateOf(false) }
@@ -486,7 +507,7 @@ private fun ProviderKeyField(prefsManager: PreferencesManager, provider: Provide
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
-            text = if (reveal) "Hide key" else "Show key",
+            text = if (reveal) "隐藏 Key" else "显示 Key",
             color = TextMid,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.clickable { reveal = !reveal }
@@ -508,8 +529,10 @@ private fun ProviderKeyField(prefsManager: PreferencesManager, provider: Provide
                             GeminiApiClient.testConnection(key)
                         }
                         testing = false
-                        res.onSuccess { result = true to it }
-                            .onFailure { result = false to (it.message ?: "Could not reach it.") }
+                        res.onSuccess {
+                            onTestSuccess()
+                            result = true to it
+                        }.onFailure { result = false to (it.message ?: "连不上：检查网络、Key 和 Base URL。") }
                     }
                 }
                 .padding(horizontal = Space.lg, vertical = Space.md)
@@ -518,7 +541,7 @@ private fun ProviderKeyField(prefsManager: PreferencesManager, provider: Provide
                 CircularProgressIndicator(color = Accent, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(Space.sm))
             }
-            Text("Test connection", color = TextHigh, style = MaterialTheme.typography.labelLarge)
+            Text("测试连接", color = TextHigh, style = MaterialTheme.typography.labelLarge)
         }
     }
 

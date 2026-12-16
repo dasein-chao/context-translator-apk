@@ -131,7 +131,7 @@ object SpeechToTextClient {
             if (!response.isSuccessful) {
                 Result.failure(Exception(errorFrom(raw, response.code, providerName)))
             } else {
-                Result.success("Connection successful! $providerName is active.")
+                Result.success("连接成功，$providerName 可用。")
             }
         } catch (e: Exception) {
             Result.failure(e)

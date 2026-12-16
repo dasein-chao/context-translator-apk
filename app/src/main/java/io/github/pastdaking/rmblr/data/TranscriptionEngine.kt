@@ -227,6 +227,6 @@ fun languageCodeFor(name: String?): String {
 
 /** The handful worth offering as one-tap shortcuts under the text field. */
 val SUGGESTED_LANGUAGES: List<String> = listOf(
-    "English", "isiZulu", "isiXhosa", "Afrikaans", "Sesotho",
+    "English", "Chinese", "isiZulu", "isiXhosa", "Afrikaans", "Sesotho",
     "Spanish", "French", "Portuguese", "German", "Arabic"
 )
