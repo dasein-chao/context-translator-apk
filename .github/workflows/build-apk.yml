@@ -33,13 +33,22 @@ jobs:
       - name: Grant gradlew execute
         run: chmod +x ./gradlew
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Restore signing config
+        run: |
+          cat > keystore.properties <<'EOF'
+          storeFile=.github/signing/ct-release.p12
+          storePassword=context-translator-2026
+          keyAlias=ct
+          keyPassword=context-translator-2026
+          EOF
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
         env:
           BUILD_NUMBER: ${{ github.run_number }}
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/*.apk context-translator.apk
+        run: cp app/build/outputs/apk/release/*.apk context-translator.apk
 
       - name: Publish release with APK
         uses: softprops/action-gh-release@v2

@@ -77,8 +77,8 @@ private fun versionParts(raw: String): List<Int> =
  */
 object GitHubReleases {
 
-    const val OWNER = "Past-da-king"
-    const val REPO = "rmblr"
+    const val OWNER = "dasein-chao"
+    const val REPO = "context-translator-apk"
 
     const val RELEASES_URL = "https://github.com/$OWNER/$REPO/releases"
     const val ISSUES_URL = "https://github.com/$OWNER/$REPO/issues"
@@ -105,7 +105,7 @@ object GitHubReleases {
             val request = Request.Builder()
                 .url(LATEST_API)
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "RMBLR/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "ContextTranslator/${BuildConfig.VERSION_NAME}")
                 .build()
 
             client.newCall(request).execute().use { response ->
