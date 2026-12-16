@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    A waveform, because that is what the app is: speech going in, words coming out.
-    Bars rise toward the centre the way a spoken phrase does, drawn on the 108dp
-    adaptive canvas with everything kept inside the 66dp safe zone.
+    语境翻译 icon: a speech bubble with three reply lines, plus a small accent
+    bubble bottom-right. Drawn on the 108dp adaptive canvas, kept inside the
+    66dp safe zone.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -10,9 +10,19 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <path android:fillColor="#EDEFF3" android:pathData="M31,50 h5 a2.5,2.5 0 0 1 2.5,2.5 v3 a2.5,2.5 0 0 1 -2.5,2.5 h-5 a2.5,2.5 0 0 1 -2.5,-2.5 v-3 a2.5,2.5 0 0 1 2.5,-2.5 z" />
-    <path android:fillColor="#EDEFF3" android:pathData="M40,43 h5 a2.5,2.5 0 0 1 2.5,2.5 v17 a2.5,2.5 0 0 1 -2.5,2.5 h-5 a2.5,2.5 0 0 1 -2.5,-2.5 v-17 a2.5,2.5 0 0 1 2.5,-2.5 z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M49,33 h5 a2.5,2.5 0 0 1 2.5,2.5 v37 a2.5,2.5 0 0 1 -2.5,2.5 h-5 a2.5,2.5 0 0 1 -2.5,-2.5 v-37 a2.5,2.5 0 0 1 2.5,-2.5 z" />
-    <path android:fillColor="#EDEFF3" android:pathData="M58,40 h5 a2.5,2.5 0 0 1 2.5,2.5 v23 a2.5,2.5 0 0 1 -2.5,2.5 h-5 a2.5,2.5 0 0 1 -2.5,-2.5 v-23 a2.5,2.5 0 0 1 2.5,-2.5 z" />
-    <path android:fillColor="#EDEFF3" android:pathData="M67,47 h5 a2.5,2.5 0 0 1 2.5,2.5 v9 a2.5,2.5 0 0 1 -2.5,2.5 h-5 a2.5,2.5 0 0 1 -2.5,-2.5 v-9 a2.5,2.5 0 0 1 2.5,-2.5 z" />
+    <!-- main bubble -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M36,32 h28 a10,10 0 0 1 10,10 v12 a10,10 0 0 1 -10,10 h-14 l-10,9 v-9 h-4 a10,10 0 0 1 -10,-10 v-12 a10,10 0 0 1 10,-10 z" />
+
+    <!-- three reply lines -->
+    <path android:fillColor="#1C4E80"
+        android:pathData="M34,41 h32 a1.8,1.8 0 0 1 1.8,1.8 v1.4 a1.8,1.8 0 0 1 -1.8,1.8 h-32 a1.8,1.8 0 0 1 -1.8,-1.8 v-1.4 a1.8,1.8 0 0 1 1.8,-1.8 z" />
+    <path android:fillColor="#1C4E80"
+        android:pathData="M34,48 h32 a1.8,1.8 0 0 1 1.8,1.8 v1.4 a1.8,1.8 0 0 1 -1.8,1.8 h-32 a1.8,1.8 0 0 1 -1.8,-1.8 v-1.4 a1.8,1.8 0 0 1 1.8,-1.8 z" />
+    <path android:fillColor="#1C4E80"
+        android:pathData="M34,55 h20 a1.8,1.8 0 0 1 1.8,1.8 v1.4 a1.8,1.8 0 0 1 -1.8,1.8 h-20 a1.8,1.8 0 0 1 -1.8,-1.8 v-1.4 a1.8,1.8 0 0 1 1.8,-1.8 z" />
+
+    <!-- accent bubble -->
+    <path android:fillColor="#FFC857"
+        android:pathData="M66,62 h8 a8,8 0 0 1 8,8 v4 a8,8 0 0 1 -8,8 h-2 v6 l-6,-6 h-2 a8,8 0 0 1 -8,-8 v-4 a8,8 0 0 1 8,-8 z" />
 </vector>

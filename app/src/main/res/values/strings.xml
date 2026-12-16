@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">RMBLR</string>
-    <string name="accessibility_label">RMBLR orb</string>
-    <string name="accessibility_description">Lets the RMBLR orb appear when you tap a text field, and write your dictated text straight into that field instead of leaving it on the clipboard.</string>
+    <string name="app_name">语境翻译</string>
+    <string name="accessibility_label">语境翻译悬浮球</string>
+    <string name="accessibility_description">在点击输入框时显示悬浮球，并把语境翻译的候选回复直接写进输入框。</string>
 </resources>
