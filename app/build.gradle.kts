@@ -22,7 +22,9 @@ android {
   compileSdk = 37
 
   defaultConfig {
-    applicationId = "io.github.pastdaking.rmblr"
+    // 换成自己的包名：系统里是独立应用，不再显示为原作者的 rmblr 新版本。
+    // namespace 保留旧路径只为不动全部 Kotlin 包的 import，用户与系统看到的只有这行。
+    applicationId = "io.github.daseinchao.contexttranslator"
     minSdk = 24
     targetSdk = 36
     // CI 每次构建传 BUILD_NUMBER=github.run_number：版本号随构建递增，
