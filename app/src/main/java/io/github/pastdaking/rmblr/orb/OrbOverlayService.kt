@@ -158,6 +158,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private var bubbleContext by mutableStateOf("")
     private var bubbleDraft by mutableStateOf("")
     private var bubbleRead by mutableStateOf("")
+    private var bubbleFavs by mutableStateOf<List<String>>(emptyList())
     private var bubbleSource by mutableStateOf("")
     private var bubblePerson by mutableStateOf("")
 
@@ -623,6 +624,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                     personName = bubblePerson,
                     hasExtra = bubbleContext.isNotBlank() || bubbleDraft.isNotBlank(),
                     readText = bubbleRead,
+                    favs = bubbleFavs,
+                    onFav = { favReply(it) },
+                    onDraft = { draftReply(it) },
                     onEditIntent = { editIntent() },
                     onRegenerate = { regenerate() }
                 )
@@ -685,6 +689,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleContext = ""
         bubbleDraft = ""
         bubbleRead = ""
+        bubbleFavs = emptyList()
         bubbleSource = ""
         bubblePerson = ""
         expandWindow()
@@ -727,6 +732,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 .onSuccess {
                     bubbleReplies = it.replies
                     bubbleRead = it.read
+                    bubbleFavs = CloudMemory.favsOf(ctx, name)
                     bubbleText = it.raw
                 }
                 .onFailure { bubbleError = it.message ?: "这次没翻出来，再点一下试试。" }
@@ -781,6 +787,36 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         }
     }
 
+    /** 候选卡上的 ☆ 收藏：加到当前对象的 favs，写回共用记忆（网页版同款收藏）。 */
+    private fun favReply(reply: Translator.Reply) {
+        val en = reply.en.trim()
+        if (en.isEmpty()) return
+        val ctx = applicationContext
+        val name = bubblePerson
+        val had = bubbleFavs.contains(en)
+        haptic(12)
+        bubbleNotice = if (had) "已取消收藏" else "已收藏 ★（网页版收藏里也能看到）"
+        bubbleFavs = if (had) bubbleFavs - en else bubbleFavs + en
+        scope.launch {
+            runCatching {
+                if (had) CloudMemory.removeFav(ctx, prefs, name, en)
+                else CloudMemory.addFav(ctx, prefs, name, en)
+            }
+        }
+    }
+
+    /** 候选卡上的 ＋ 草稿：放进草稿箱，写回共用记忆。 */
+    private fun draftReply(reply: Translator.Reply) {
+        val en = reply.en.trim()
+        if (en.isEmpty()) return
+        val ctx = applicationContext
+        haptic(12)
+        bubbleNotice = "已放进草稿箱（App 底部「记忆」里能看）"
+        scope.launch {
+            runCatching { CloudMemory.addDraft(ctx, prefs, en, reply.zh) }
+        }
+    }
+
     private fun readClipboardWithFocus(then: (String?) -> Unit) {
         params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         runCatching { windowManager?.updateViewLayout(rootView, params) }
@@ -827,6 +863,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleContext = ""
         bubbleDraft = ""
         bubbleRead = ""
+        bubbleFavs = emptyList()
         bubbleSource = ""
         bubblePerson = ""
         collapseWindow()

@@ -190,6 +190,155 @@ object CloudMemory {
         return first
     }
 
+    // ---------------------------------------------------------------- lists / manage
+
+    private fun loadSnap(ctx: Context): JSONObject =
+        cache(ctx).getString(K_SNAP, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+
+    /** 某对象收藏的句子（en 文本数组）。 */
+    fun favsOf(ctx: Context, name: String): List<String> = runCatching {
+        val snap = loadSnap(ctx)
+        val per = findPerson(snap, name) ?: return@runCatching emptyList()
+        val arr = per.optJSONArray("favs") ?: return@runCatching emptyList()
+        val out = ArrayList<String>()
+        for (i in 0 until arr.length()) arr.optString(i, "").takeIf { it.isNotBlank() }?.let { out.add(it) }
+        out
+    }.getOrDefault(emptyList())
+
+    /** 草稿箱：[{en, zh, ts}]。 */
+    fun draftsOf(ctx: Context): List<Triple<String, String, Long>> = runCatching {
+        val arr = loadSnap(ctx).optJSONArray("drafts") ?: return@runCatching emptyList()
+        val out = ArrayList<Triple<String, String, Long>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val en = o.optString("en", "")
+            if (en.isNotBlank()) out.add(Triple(en, o.optString("zh", ""), o.optLong("ts", 0L)))
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    /** 自定义语料库：[{expr, meaning, usage}]。 */
+    fun corpusOf(ctx: Context): List<Triple<String, String, String>> = runCatching {
+        val arr = loadSnap(ctx).optJSONArray("corpus") ?: return@runCatching emptyList()
+        val out = ArrayList<Triple<String, String, String>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val expr = o.optString("expr", "")
+            if (expr.isNotBlank()) out.add(Triple(expr, o.optString("meaning", ""), o.optString("usage", "")))
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    private fun findPerson(snap: JSONObject, name: String): JSONObject? {
+        val people = snap.optJSONArray("people") ?: return null
+        val want = name.trim()
+        if (want.isNotEmpty()) {
+            for (i in 0 until people.length()) {
+                val p = people.optJSONObject(i) ?: continue
+                if (p.optString("name") == want) return p
+            }
+        }
+        return pickPerson(snap)
+    }
+
+    /** 找对象；没有就按名字新建，保证收藏/历史有地方落。 */
+    private fun ensurePerson(snap: JSONObject, name: String): JSONObject {
+        val people = snap.optJSONArray("people") ?: JSONArray().also { snap.put("people", it) }
+        val want = name.trim().ifBlank { snap.optString("current", "").ifBlank { "默认" } }
+        for (i in 0 until people.length()) {
+            val p = people.optJSONObject(i) ?: continue
+            if (p.optString("name") == want) return p
+        }
+        val per = JSONObject()
+            .put("name", want).put("address", "").put("notes", "")
+            .put("history", JSONArray()).put("favs", JSONArray())
+        people.put(per)
+        if (snap.optString("current", "").isBlank()) snap.put("current", want)
+        return per
+    }
+
+    /** 改本机缓存里的快照，然后走原来的合并推回云端/仓库。 */
+    private suspend fun mutate(ctx: Context, prefs: PreferencesManager, edit: (JSONObject) -> Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val snap = loadSnap(ctx)
+                if (!edit(snap)) return@runCatching false
+                val savedAt = System.currentTimeMillis()
+                snap.put("savedAt", savedAt)
+                if (!snap.has("v")) snap.put("v", 1)
+                cache(ctx).edit().putString(K_SNAP, snap.toString()).apply()
+                push(ctx, prefs, snap, savedAt)
+                true
+            }.getOrDefault(false)
+        }
+
+    suspend fun addFav(ctx: Context, prefs: PreferencesManager, name: String, en: String): Boolean {
+        val text = en.trim()
+        if (text.isEmpty()) return false
+        return mutate(ctx, prefs) { snap ->
+            val per = ensurePerson(snap, name)
+            val favs = per.optJSONArray("favs") ?: JSONArray().also { per.put("favs", it) }
+            for (i in 0 until favs.length()) if (favs.optString(i) == text) return@mutate true
+            favs.put(text)
+            true
+        }
+    }
+
+    suspend fun removeFav(ctx: Context, prefs: PreferencesManager, name: String, en: String): Boolean {
+        val text = en.trim()
+        return mutate(ctx, prefs) { snap ->
+            val per = findPerson(snap, name) ?: return@mutate false
+            val favs = per.optJSONArray("favs") ?: return@mutate false
+            val out = JSONArray()
+            for (i in 0 until favs.length()) if (favs.optString(i) != text) out.put(favs.optString(i))
+            per.put("favs", out)
+            true
+        }
+    }
+
+    suspend fun addDraft(ctx: Context, prefs: PreferencesManager, en: String, zh: String): Boolean {
+        val text = en.trim()
+        if (text.isEmpty()) return false
+        return mutate(ctx, prefs) { snap ->
+            val arr = snap.optJSONArray("drafts") ?: JSONArray().also { snap.put("drafts", it) }
+            arr.put(JSONObject().put("en", text).put("zh", zh).put("ts", System.currentTimeMillis()))
+            true
+        }
+    }
+
+    suspend fun removeDraft(ctx: Context, prefs: PreferencesManager, index: Int): Boolean =
+        mutate(ctx, prefs) { snap ->
+            val arr = snap.optJSONArray("drafts") ?: return@mutate false
+            if (index !in 0 until arr.length()) return@mutate false
+            val out = JSONArray()
+            for (i in 0 until arr.length()) if (i != index) out.put(arr.get(i))
+            snap.put("drafts", out)
+            true
+        }
+
+    suspend fun addCorpus(ctx: Context, prefs: PreferencesManager, expr: String, meaning: String, usage: String): Boolean {
+        val e = expr.trim()
+        if (e.isEmpty()) return false
+        return mutate(ctx, prefs) { snap ->
+            val arr = snap.optJSONArray("corpus") ?: JSONArray().also { snap.put("corpus", it) }
+            arr.put(
+                JSONObject().put("expr", e).put("meaning", meaning.trim())
+                    .put("usage", usage.trim().ifBlank { "自定义" }).put("example", e)
+            )
+            true
+        }
+    }
+
+    suspend fun removeCorpus(ctx: Context, prefs: PreferencesManager, index: Int): Boolean =
+        mutate(ctx, prefs) { snap ->
+            val arr = snap.optJSONArray("corpus") ?: return@mutate false
+            if (index !in 0 until arr.length()) return@mutate false
+            val out = JSONArray()
+            for (i in 0 until arr.length()) if (i != index) out.put(arr.get(i))
+            snap.put("corpus", out)
+            true
+        }
+
     // ---------------------------------------------------------------- write back
 
     /** 点选一条回复后，把这一轮（对方说的 + 我发的）追加进当前对象的历史并推回去。 */

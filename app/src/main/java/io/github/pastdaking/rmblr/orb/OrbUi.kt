@@ -368,6 +368,9 @@ fun TranslationBubble(
     personName: String = "",
     hasExtra: Boolean = false,
     readText: String = "",
+    favs: List<String> = emptyList(),
+    onFav: (Translator.Reply) -> Unit = {},
+    onDraft: (Translator.Reply) -> Unit = {},
     onEditIntent: () -> Unit = {},
     onRegenerate: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -461,7 +464,7 @@ fun TranslationBubble(
                 ) {
                     replies.forEachIndexed { i, r ->
                         if (i > 0) Box(modifier = Modifier.height(10.dp))
-                        ReplyCard(r, onPick)
+                        ReplyCard(r, onPick, onFav, onDraft, faved = favs.contains(r.en.trim()))
                     }
                 }
                 else -> Text(
@@ -493,7 +496,13 @@ fun TranslationBubble(
 
 /** 一条可点的回复候选：点下去把英文填进正在输入的框里。 */
 @Composable
-private fun ReplyCard(r: Translator.Reply, onPick: (Translator.Reply) -> Unit) {
+private fun ReplyCard(
+    r: Translator.Reply,
+    onPick: (Translator.Reply) -> Unit,
+    onFav: (Translator.Reply) -> Unit = {},
+    onDraft: (Translator.Reply) -> Unit = {},
+    faved: Boolean = false
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -522,6 +531,28 @@ private fun ReplyCard(r: Translator.Reply, onPick: (Translator.Reply) -> Unit) {
         if (r.tip.isNotBlank()) {
             Box(modifier = Modifier.height(2.dp))
             Text("· ${r.tip}", color = TextMid, fontSize = 12.sp)
+        }
+        Box(modifier = Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = if (faved) "★ 已收藏" else "☆ 收藏",
+                color = if (faved) Accent else TextMid,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onFav(r) }
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+            Box(modifier = Modifier.width(4.dp))
+            Text(
+                text = "＋ 草稿",
+                color = TextMid,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onDraft(r) }
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
         }
     }
 }

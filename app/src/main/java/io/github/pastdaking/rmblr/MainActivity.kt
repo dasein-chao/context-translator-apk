@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MicOff
@@ -69,6 +70,7 @@ import io.github.pastdaking.rmblr.ui.components.openUrl
 import io.github.pastdaking.rmblr.ui.components.Space
 import io.github.pastdaking.rmblr.ui.screens.HistoryScreen
 import io.github.pastdaking.rmblr.ui.screens.HomeScreen
+import io.github.pastdaking.rmblr.ui.screens.MemoryScreen
 import io.github.pastdaking.rmblr.ui.screens.SettingsScreen
 import io.github.pastdaking.rmblr.ui.screens.OnboardingPrefs
 import io.github.pastdaking.rmblr.ui.screens.OnboardingScreen
@@ -195,7 +197,7 @@ class MainActivity : ComponentActivity() {
 
                 val navItems = listOf(
                     NavItem("Orb", Icons.Default.Layers, "nav_tab_hub"),
-                    NavItem("Profiles", Icons.Default.Tune, "nav_tab_studio"),
+                    NavItem("记忆", Icons.Default.Bookmarks, "nav_tab_memory"),
                     NavItem("History", Icons.Default.History, "nav_tab_history"),
                     NavItem("Settings", Icons.Default.Settings, "nav_tab_settings")
                 )
@@ -287,7 +289,7 @@ class MainActivity : ComponentActivity() {
                                     historyRepo = historyRepo,
                                     onNavigateToSettings = { selectedTabIndex = 3 }
                                 )
-                                1 -> ProfilesScreen()
+                                1 -> MemoryScreen(prefsManager)
                                 2 -> HistoryScreen(historyRepo = historyRepo)
                                 3 -> SettingsScreen(prefsManager = prefsManager)
                             }
