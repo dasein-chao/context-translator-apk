@@ -35,6 +35,8 @@ jobs:
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
 
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/*.apk context-translator.apk
@@ -44,7 +46,7 @@ jobs:
         with:
           tag_name: latest
           name: 语境翻译 APK
-          body: 自动编译的 APK，直接下载安装
+          body: 自动编译的 APK，直接下载安装（版本 2.6.2-ctx.${{ github.run_number }}）
           files: context-translator.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

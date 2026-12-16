@@ -25,8 +25,11 @@ android {
     applicationId = "io.github.pastdaking.rmblr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 28
-    versionName = "2.6.2"
+    // CI 每次构建传 BUILD_NUMBER=github.run_number：版本号随构建递增，
+    // 系统才会提示“更新”，也能一眼看出手机装的是哪一版。
+    val buildNumber = System.getenv("BUILD_NUMBER")?.trim()?.toIntOrNull()
+    versionCode = 28 + (buildNumber ?: 0)
+    versionName = if (buildNumber != null) "2.6.2-ctx.$buildNumber" else "2.6.2-ctx.dev"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
