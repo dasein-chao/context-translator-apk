@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.layout.offset
+import io.github.pastdaking.rmblr.ai.CloudMemory
 import io.github.pastdaking.rmblr.data.PreferencesManager
 import io.github.pastdaking.rmblr.orb.FieldWatcherService
 import io.github.pastdaking.rmblr.orb.WaveMark
@@ -114,7 +115,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 1 -> Page(
                     art = { OrbArt() },
                     title = "点球先确认，不瞎翻",
-                    body = "点一下悬浮球会先问「翻译哪段？」：选「屏幕上的消息」读当前聊天窗口，或选「剪贴板里的文字」读你刚复制的那句；点「取消」或空白处什么都不做。气泡里还能填「我想表达的意思」和补充上下文，按你的意思重生成。"
+                    body = "点一下悬浮球会先问「翻译哪段？」：选「屏幕上的消息」读当前聊天窗口（读到的是对方这一轮说的全部话，一直读到你的上一条为止），或选「剪贴板里的文字」读你刚复制的那句。气泡顶部能切换聊天对象，AI 才会按那个人的身份和语气回你。"
                 )
                 2 -> PermissionsPage()
                 3 -> ApiKeyPage()
@@ -549,8 +550,13 @@ private fun accessibilityOn(context: Context): Boolean {
 private fun ApiKeyPage() {
     val context = LocalContext.current
     val prefs = remember { PreferencesManager.getInstance(context) }
+    val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(prefs.getUserApiKey()) }
     var saved by remember { mutableStateOf(false) }
+    // 第一个聊天对象：填 Key 是最后一步了，顺手把人建好，应用才算真的能用。
+    var personName by remember { mutableStateOf("") }
+    var personNotes by remember { mutableStateOf("") }
+    var personNotice by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -634,6 +640,93 @@ private fun ApiKeyPage() {
             color = if (saved) Good else TextLow,
             style = MaterialTheme.typography.bodySmall
         )
+
+        Spacer(Modifier.height(Space.xl))
+
+        // 顺手把第一个对象建好。对象决定 AI 用什么身份和语气回话——没有对象的回复
+        // 就是没温度的通用句。这一页做完，应用才算真的能用。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CutCornerShape(14.dp))
+                .background(Surface)
+                .border(1.dp, Line, CutCornerShape(14.dp))
+                .padding(Space.lg)
+        ) {
+            Text("最后：建一个聊天对象", color = TextHigh, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(Space.sm))
+            Text(
+                text = "对象就是你在跟谁聊天。填个名字就行，背景以后随时能补；有了它，AI 才知道该用什么身份和语气。",
+                color = TextMid,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(Space.md))
+            OutlinedTextField(
+                value = personName,
+                onValueChange = { personName = it },
+                modifier = Modifier.fillMaxWidth(),
+                shape = CutCornerShape(10.dp),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Accent,
+                    unfocusedBorderColor = Line,
+                    focusedTextColor = TextHigh,
+                    unfocusedTextColor = TextHigh,
+                    cursorColor = Accent,
+                    focusedContainerColor = Raised,
+                    unfocusedContainerColor = Raised
+                ),
+                placeholder = { Text("名字，例：Angela / 学姐", color = TextLow, style = MaterialTheme.typography.bodyMedium) }
+            )
+            Spacer(Modifier.height(Space.sm))
+            OutlinedTextField(
+                value = personNotes,
+                onValueChange = { personNotes = it },
+                modifier = Modifier.fillMaxWidth(),
+                shape = CutCornerShape(10.dp),
+                maxLines = 3,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Accent,
+                    unfocusedBorderColor = Line,
+                    focusedTextColor = TextHigh,
+                    unfocusedTextColor = TextHigh,
+                    cursorColor = Accent,
+                    focusedContainerColor = Raised,
+                    unfocusedContainerColor = Raised
+                ),
+                placeholder = { Text("背景（可留空），例：网恋半年，她刚出国", color = TextLow, style = MaterialTheme.typography.bodyMedium) }
+            )
+            Spacer(Modifier.height(Space.sm))
+            Text(
+                text = personNotice
+                    ?: if (personName.isBlank()) "留空也没关系，之后在「记忆」页随时能建。" else "填好了就走，别担心填得不够。",
+                color = if (personNotice != null) Alert else TextLow,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(Space.md))
+            PrimaryAction(
+                text = "保存这个对象",
+                onClick = {
+                    val n = personName.trim()
+                    if (n.isEmpty()) {
+                        personNotice = "名字不能为空"
+                    } else {
+                        scope.launch {
+                            val ok = runCatching {
+                                CloudMemory.addPerson(context.applicationContext, prefs, n, "", personNotes.trim())
+                            }.getOrDefault(false)
+                            personNotice = if (ok) "已建好：$n" else "没保存上，稍后去「记忆」页补。"
+                            if (ok) {
+                                personName = ""
+                                personNotes = ""
+                            }
+                        }
+                    }
+                }
+            )
+        }
 
         Spacer(Modifier.height(Space.xxl))
     }
