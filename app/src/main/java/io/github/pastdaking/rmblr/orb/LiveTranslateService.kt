@@ -378,7 +378,7 @@ class LiveTranslateService : Service(), LifecycleOwner {
         // 认出来的行 → 归一 → 跟上一帧比
         //
         // 整行中文的直接丢掉：它不需要翻译，留着只会每帧重发一次请求。
-        val rows = LiveDiff.canonicalKeys(
+        val rows = diff.canonicalKeys(
             ocrLines
                 .filter { GameText.clean(listOf(it.text)).isNotEmpty() }
                 .filter { !GameText.isChineseLine(it.text) }
