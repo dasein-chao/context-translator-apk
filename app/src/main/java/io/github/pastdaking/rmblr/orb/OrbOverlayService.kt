@@ -183,6 +183,12 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private var bubbleSource by mutableStateOf("")
     /** 这次气泡里的对方消息是从屏幕上读的（true）还是从剪贴板读的（false）。 */
     private var bubbleFromScreen by mutableStateOf(false)
+
+    /** 这段文字是截屏 + 本机 OCR 认出来的，不是从无障碍节点树读的。 */
+    private var bubbleFromOcr by mutableStateOf(false)
+
+    /** 离线 OCR 认字器：记住上次用成功的语种，下一次不用从头试。 */
+    private val ocrDetector = ScreenOcr.AutoDetector()
     private var bubblePerson by mutableStateOf("")
     /** 记忆里的全部聊天对象（名字 → 背景摘要），供气泡顶部的切换条用。 */
     private var bubblePeople by mutableStateOf<List<Pair<String, String>>>(emptyList())
@@ -685,6 +691,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                     breakdown = bubbleBreakdown,
                     source = bubbleSource,
                     fromScreen = bubbleFromScreen,
+                    fromOcr = bubbleFromOcr,
                     people = bubblePeople,
                     showPersonPicker = bubblePersonPicker,
                     onOpenPersonPicker = { openPersonPicker() },
@@ -800,12 +807,68 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             return
         }
 
-        // 读屏没读到：说清楚原因，并给出用剪贴板的选项，但绝不偷偷替用户换来源。
+        // 无障碍节点树里读不到（微信等软件不把消息正文交给无障碍）：
+        // 那就真的去看一眼屏幕——截一张图用本机离线 OCR 认字。
+        // 这仍然是"读屏幕上的内容"，不是拿剪贴板顶替。
+        readScreenByOcr()
+    }
+
+    /**
+     * 读屏的最后一张牌：截屏 + 本机 OCR。
+     *
+     * 节点树读不到的时候，这是唯一还能真正读到屏幕上文字的办法：截屏只在本机做，
+     * 用打包进 APK 的离线 OCR 认字，然后走和读屏完全一样的规则划出「对方这一轮说了什么」。
+     *
+     * 截屏前必须先把自己的界面藏起来——气泡盖在聊天上，截进来就是我们自己的字，
+     * 认出来的是上次翻译的内容，全是错的。
+     */
+    private fun readScreenByOcr() {
+        val svc = FieldWatcherService.instance
+        if (svc == null) {
+            showReadFailure("无障碍服务没在运行。到 设置 → 无障碍 → 看哪翻哪 打开它，再点一次。")
+            return
+        }
+        scope.launch {
+            bubbleWorking = true
+            val wasVisible = rootView?.visibility == View.VISIBLE
+            if (wasVisible) {
+                rootView?.visibility = View.INVISIBLE
+                // 等一帧，让窗口真的从屏幕上消失，不然截进来还有我们自己的界面。
+                delay(220)
+            }
+            val shot = svc.captureScreen()
+            if (wasVisible) rootView?.visibility = View.VISIBLE
+            val bmp = shot.getOrNull()
+            if (bmp == null) {
+                showReadFailure(shot.exceptionOrNull()?.message)
+                return@launch
+            }
+            val w = bmp.width
+            val h = bmp.height
+            val ocr = ocrDetector.read(bmp)
+            runCatching { bmp.recycle() }
+            val lines = ocr.getOrNull().orEmpty().map {
+                ScreenText.Line(it.text, it.rect.left, it.rect.top, it.rect.right)
+            }
+            val text = ScreenText.joinForModel(ScreenText.pickOpponentLines(lines, w, h))
+            if (text.isBlank()) {
+                showReadFailure()
+                return@launch
+            }
+            bubbleSource = text
+            bubbleFromScreen = true
+            bubbleFromOcr = true
+            generate(text)
+        }
+    }
+
+    /** 读不到就说清楚为什么，并给出「改用剪贴板」——但绝不偷偷替用户换来源。 */
+    private fun showReadFailure(detail: String? = null) {
         bubbleWorking = false
         bubbleFromScreen = true
-        bubbleNotice = runCatching {
-            FieldWatcherService.instance?.readScreenHint()
-        }.getOrNull()?.takeIf { it.isNotBlank() }
+        bubbleFromOcr = false
+        bubbleNotice = detail?.takeIf { it.isNotBlank() }
+            ?: runCatching { FieldWatcherService.instance?.readScreenHint() }.getOrNull()?.takeIf { it.isNotBlank() }
             ?: "没读到屏幕上的消息。确认一下聊天窗口在屏幕上、对方的话能看见，" +
                 "再不行就用「改用剪贴板」。"
     }
@@ -854,15 +917,11 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         if (screen.isNotBlank()) {
             bubbleSource = screen
             bubbleFromScreen = true
+            bubbleFromOcr = false
             generate(screen)
         } else {
-            bubbleWorking = false
-            bubbleFromScreen = true
-            bubbleNotice = runCatching {
-                FieldWatcherService.instance?.readScreenHint()
-            }.getOrNull()?.takeIf { it.isNotBlank() }
-                ?: "还是没读到屏幕上的消息。确认一下聊天窗口在屏幕上、消息能看见，" +
-                    "再不行就用「改用剪贴板」。"
+            // 还是读不到节点树，那就再去看一眼屏幕（截屏 + 离线 OCR）。
+            readScreenByOcr()
         }
     }
 
@@ -972,6 +1031,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleFavs = emptyList()
         bubbleSource = ""
         bubbleFromScreen = false
+        bubbleFromOcr = false
         bubblePerson = ""
         bubbleIntent = ""
         bubbleContext = ""

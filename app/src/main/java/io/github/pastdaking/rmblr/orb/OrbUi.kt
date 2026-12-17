@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -378,6 +379,7 @@ fun TranslationBubble(
     breakdown: List<Translator.Gloss> = emptyList(),
     source: String = "",
     fromScreen: Boolean = true,
+    fromOcr: Boolean = false,
     people: List<Pair<String, String>> = emptyList(),
     showPersonPicker: Boolean = false,
     onOpenPersonPicker: () -> Unit = {},
@@ -414,6 +416,10 @@ fun TranslationBubble(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
+                // 卡片不能高过屏幕的 86%：内容再多也得留在屏幕里。
+                // 以前没有这个限制，回复卡一多就把底下的操作条顶到屏幕外面——
+                // 「关闭」够不着，等于把人关在气泡里出不来，只能去关无障碍权限。
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.86f).dp)
                 .clip(CutCornerShape(18.dp))
                 .background(Surface)
                 .clickable(
@@ -423,11 +429,20 @@ fun TranslationBubble(
                 )
                 .padding(16.dp)
         ) {
-            // 对象条摆在最上面：换对象是这件应用最常用的操作之一，不该藏在二级页面里。
-            PersonBar(
-                current = personName,
-                onClick = onOpenPersonPicker
-            )
+            // 顶部一行：左边是对象条，右边是永远在的关闭按钮。
+            // 关闭按钮必须常驻——它是"出不去"的最后一道保险。
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                PersonBar(
+                    current = personName,
+                    onClick = onOpenPersonPicker,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(modifier = Modifier.width(8.dp))
+                BubbleCloseButton(onDismiss)
+            }
             Box(modifier = Modifier.height(8.dp))
 
             // 标题行：读屏失败时要说清现在是"什么都没读到"，不能还显示"地道回复"。
@@ -446,6 +461,13 @@ fun TranslationBubble(
                 fontWeight = FontWeight.Medium
             )
 
+            // 中间这一大块自己会滚。内容（来源、译文、回复卡、草稿）可能很长，
+            // 让它滚动、让底下的操作条固定在卡片底部，"关闭"才永远够得着。
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
             if (source.isNotBlank() && error == null) {
                 Box(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
@@ -453,7 +475,12 @@ fun TranslationBubble(
                         // 来源必须写清楚：读屏来的还是剪贴板来的。用户上次看到"对方：…"
                         // 却不知道那是剪贴板里的旧内容，这就是"识屏是个幌子"的由来。
                         Text(
-                            text = if (fromScreen) "对方（读屏）：" else "对方（剪贴板）：",
+                            text = when {
+                                !fromScreen -> "对方（剪贴板）："
+                                // 图像识别来的也说清楚：用户要知道这文字是怎么来的。
+                                fromOcr -> "对方（读屏·看图识别）："
+                                else -> "对方（读屏）："
+                            },
                             color = TextMid,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
@@ -551,9 +578,8 @@ fun TranslationBubble(
 
             when {
                 showDrafts -> Column(
-                    modifier = Modifier
-                        .heightIn(max = 400.dp)
-                        .verticalScroll(rememberScrollState())
+                    // 滚动由外层统一管：两层竖向滚动套在一起会互相抢手势。
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("草稿箱（${drafts.size}）", color = TextHigh, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
@@ -611,9 +637,8 @@ fun TranslationBubble(
                 working -> Text("正在翻译并理解…", color = TextMid, fontSize = 15.sp)
                 error != null -> Text(error, color = TextHigh, fontSize = 15.sp)
                 replies.isNotEmpty() || translation.isNotBlank() || breakdown.isNotEmpty() -> Column(
-                    modifier = Modifier
-                        .heightIn(max = 400.dp)
-                        .verticalScroll(rememberScrollState())
+                    // 滚动交给外层统一管：这里再套一层竖向滚动，两层会互相抢手势。
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     if (translation.isNotBlank()) {
                         Text("翻译", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -652,12 +677,10 @@ fun TranslationBubble(
                 else -> Text(
                     text = text.orEmpty(),
                     color = TextHigh,
-                    fontSize = 16.sp,
-                    modifier = Modifier
-                        .heightIn(max = 340.dp)
-                        .verticalScroll(rememberScrollState())
+                    fontSize = 16.sp
                 )
             }
+            }   // 可滚动内容区到此结束
 
             if (!working && notice != null) {
                 Box(modifier = Modifier.height(8.dp))
@@ -693,6 +716,32 @@ fun TranslationBubble(
                 onClose = onClosePersonPicker
             )
         }
+    }
+}
+
+/**
+ * 气泡右上角的关闭按钮。
+ *
+ * 为什么单独做一个常驻在顶部的：内容一多，气泡就会变高，底部那排操作条会被顶出
+ * 屏幕——「关闭」看不见也够不着，人就被关在里面了，只能去设置里关掉无障碍权限。
+ * 顶部这个按钮永远在，一眼能看见，一按就出去。
+ */
+@Composable
+private fun BubbleCloseButton(onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(CutCornerShape(10.dp))
+            .background(Raised)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = "✕ 关闭",
+            color = TextHigh,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
