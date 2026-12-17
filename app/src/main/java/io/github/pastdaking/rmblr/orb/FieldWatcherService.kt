@@ -301,59 +301,100 @@ class FieldWatcherService : AccessibilityService() {
     /**
      * 读当前屏幕上那个 App 的文字（聊天消息），用来免复制直接翻译。
      *
-     * 只读别的应用的可见窗口里非输入框的文本；跳过输入法、我们自己的悬浮窗和输入框
-     * （输入框里是用户自己打的字或提示语）。取最后几条，聊天界面最新的在下面。
-     * 读不到（无障碍没开 / 对方页面是图片）返回空串，调用方回退到剪贴板。
+     * 只认“当前真正在前台的那个应用窗口”，不再遍历所有窗口；只取叶子文本节点（有子文本的
+     * 父容器不重复收）；跳过输入框、可点击的短标签（按钮/导航/表情/发送）、时间戳、纯符号，
+     * 以及常见界面词，最后只留末尾几条像正文的句子。读不准宁愿返回空串让用户改用剪贴板，
+     * 也不要把标题/按钮/无关界面文字当对方消息送进模型。
      */
     fun screenText(): String = runCatching {
         val own = packageName
-        val roots = ArrayList<AccessibilityNodeInfo>()
-        val ws = runCatching { windows }.getOrNull().orEmpty()
-        for (w in ws) {
-            if (w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue
-            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
-            val r = runCatching { w.root }.getOrNull() ?: continue
-            if (r.packageName?.toString() == own) {
-                r.recycle()
-                continue
-            }
-            roots.add(r)
-        }
-        if (roots.isEmpty()) {
-            val r = runCatching { rootInActiveWindow }.getOrNull()
-            if (r != null && r.packageName?.toString() != own) roots.add(r)
-        }
+        val root = activeAppRoot(own) ?: return@runCatching ""
         val raw = ArrayList<String>()
-        for (r in roots) {
-            collectTexts(r, raw)
-            r.recycle()
+        try {
+            collectLeafTexts(root, raw, 0)
+        } finally {
+            root.recycle()
         }
         val cleaned = ArrayList<String>()
         for (line in raw) {
-            val t = line.replace(Regex("\\s+"), " ").trim()
-            if (t.length < 2) continue
+            val t = normalizeLine(line)
+            if (t.isEmpty()) continue
+            if (isNoiseLine(t)) continue
             if (cleaned.isNotEmpty() && cleaned.last() == t) continue
             cleaned.add(t)
         }
-        cleaned.takeLast(5).joinToString("\n")
+        cleaned.takeLast(4).joinToString("\n").take(400)
     }.getOrDefault("")
 
-    private fun collectTexts(node: AccessibilityNodeInfo, out: MutableList<String>, depth: Int = 0) {
-        if (depth > 40) return
-        val name = node.className?.toString().orEmpty()
-        val editable = node.isEditable || name.contains("EditText", true)
-        if (!editable && node.isVisibleToUser) {
-            val t = node.text?.toString()?.trim().orEmpty()
-            val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                node.hintText?.toString()?.trim().orEmpty()
-            } else ""
-            if (t.isNotEmpty() && t != hint) out.add(t)
+    /** 当前前台应用窗口的根节点；是我们自己或找不到就返回 null（不瞎猜别的窗口）。 */
+    private fun activeAppRoot(own: String): AccessibilityNodeInfo? {
+        runCatching { rootInActiveWindow }.getOrNull()?.let { r ->
+            if (r.packageName?.toString() != own && r.isVisibleToUser) return r
+            r.recycle()
         }
+        val ws = runCatching { windows }.getOrNull().orEmpty()
+        // 优先有焦点的应用窗口，其次任意可见应用窗口
+        val ordered = ws.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .sortedByDescending { it.isFocused }
+        for (w in ordered) {
+            val r = runCatching { w.root }.getOrNull() ?: continue
+            if (r.packageName?.toString() != own) return r
+            r.recycle()
+        }
+        return null
+    }
+
+    private fun normalizeLine(s: String): String =
+        s.replace(Regex("\\s+"), " ").trim().trim('"').trim()
+
+    private val NOISE_LABELS = setOf(
+        "send", "cancel", "reply", "translate", "more", "online", "typing", "voice", "photo",
+        "camera", "emoji", "sticker", "gift", "back", "settings", "copy", "paste", "select all",
+        "search", "follow", "message", "call", "video call", "profile", "home", "chat", "chats",
+        "发送", "取消", "回复", "翻译", "更多", "在线", "正在输入", "语音", "语音消息", "照片",
+        "相机", "表情", "贴纸", "礼物", "返回", "设置", "复制", "粘贴", "全选", "搜索", "关注",
+        "发消息", "通话", "视频通话", "主页", "聊天", "消息", "今天", "昨天", "刚刚", "上午", "下午",
+        "晚上", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日", "进入", "确定", "关闭"
+    )
+
+    /** 一眼看出是界面噪音/时间戳，不是聊天正文。 */
+    private fun isNoiseLine(t: String): Boolean {
+        if (t.length < 2) return true
+        val lower = t.lowercase()
+        if (lower in NOISE_LABELS) return true
+        // 纯时间/日期/数字/符号
+        if (Regex("^[\\d\\s:：./\\-+,，。!！?？~～*_]+$").matches(t)) return true
+        if (Regex("^\\d{1,4}[年/-]\\d{1,2}([月/-]\\d{1,2}日?)?.*$").matches(t)) return true
+        // 必须有字母或汉字，纯 emoji 不要
+        if (!Regex("[A-Za-z\\u4e00-\\u9fff]").containsMatchIn(t)) return true
+        // 网址单独出现不算消息
+        if (Regex("^https?://\\S+$").matches(t)) return true
+        return false
+    }
+
+    private fun collectLeafTexts(node: AccessibilityNodeInfo, out: MutableList<String>, depth: Int): Boolean {
+        if (depth > 60) return false
+        val name = node.className?.toString().orEmpty()
+        val editable = node.isEditable || name.contains("EditText", true) || name.contains("TextInput", true)
+        if (editable) return false
+        var childHasText = false
         for (i in 0 until node.childCount) {
             val c = runCatching { node.getChild(i) }.getOrNull() ?: continue
-            collectTexts(c, out, depth + 1)
+            val got = collectLeafTexts(c, out, depth + 1)
             c.recycle()
+            if (got) childHasText = true
         }
+        if (childHasText) return true
+        if (!node.isVisibleToUser) return false
+        val t = node.text?.toString()?.trim().orEmpty()
+        val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            node.hintText?.toString()?.trim().orEmpty()
+        } else ""
+        if (t.isEmpty() || t == hint) return false
+        // 可点击的短标签基本都是按钮/导航/气泡操作条，不当消息
+        if (node.isClickable && t.length <= 8) return false
+        out.add(t)
+        return true
     }
 
     /** Whatever is already in the field, so an action can rewrite it rather than append. */

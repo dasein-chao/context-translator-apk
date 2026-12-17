@@ -149,6 +149,8 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     // translating whatever is on the clipboard is still useful.
     private var translateMode by mutableStateOf(false)
     private var bubbleOpen by mutableStateOf(false)
+    /** 点了球之后先停在“读屏幕 / 读剪贴板”的小确认页，避免一碰就开翻。 */
+    private var choiceOpen by mutableStateOf(false)
     /** 补充信息页在前台时把悬浮球整层收起来（否则它会盖在编辑页上，朝点不到也看不全）。 */
     @Volatile
     private var promptOpen = false
@@ -299,7 +301,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         // While the bubble is up its own buttons need the touches, so the gesture layer
         // stands down. It consumes everything the rest of the time, which is why the fan
         // is driven from here rather than from Compose clickables.
-        view.setOnTouchListener { _, event -> if (bubbleOpen) false else onTouch(event) }
+        view.setOnTouchListener { _, event -> if (bubbleOpen || choiceOpen) false else onTouch(event) }
 
         rootView = view
         runCatching { windowManager?.addView(view, params) }
@@ -326,23 +328,19 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 // keyboard rule: holding the orb hides the keyboard, and issue #4 was
                 // that doing so yanked the orb out from under the gesture that opened
                 // the arc. You cannot pick a tone from a menu that vanishes.
-                val busy = OrbState.phase.value != OrbPhase.IDLE || menuOpen || bubbleOpen
+                val busy = OrbState.phase.value != OrbPhase.IDLE || menuOpen || bubbleOpen || choiceOpen
 
-                // 翻译模式且无障碍开着：不用先复制也能点球（直接读屏上的聊天消息，读不到再退回剪贴板）。
-                val translateReady = prefs.isTranslateEnabled() && FieldWatcherService.isRunning() &&
-                    prefs.isFloatingAssistantEnabled()
-
+                // 球只在“正在跟人聊天（输入框聚焦/键盘在）”或“刚复制过东西”或“自己开了常驻”时出现。
+                // 不再因为开了翻译+无障碍就永久浮在屏幕上——那会在任何页面挡住内容、随手一碰就触发。
                 // "Keep it on screen" is an instruction, not a preference to be
                 // second-guessed, so it wins over the keyboard rule rather than being
                 // filtered by it.
                 val show = !promptOpen &&
                     (OrbState.shouldBeVisible(orbPrefs.requireKeyboard) ||
-                        busy || justCopied || orbPrefs.alwaysVisible || translateReady) &&
+                        busy || justCopied || orbPrefs.alwaysVisible) &&
                     prefs.isFloatingAssistantEnabled()
 
-                translateMode = translateReady || (justCopied &&
-                    !OrbState.inputFocused.value &&
-                    OrbState.phase.value == OrbPhase.IDLE)
+                translateMode = prefs.isTranslateEnabled() && show
 
                 // The home screen writes size and placement straight to prefs, so pick
                 // up any change here rather than making the operator restart the orb.
@@ -500,12 +498,10 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                             haptic(28)
                         }
                         recording -> { haptic(12); finishDictation() }
-                        translateMode -> { haptic(12); translateClipboard() }
                         else -> {
-                            // 单击固定=语境翻译：读剪贴板里对方那句话，出 3 条候选。
-                            // 不再走听写/语音翻译（会变红录音，朝不需要且容易误解）。
+                            // 单击先弹来源确认页（屏幕消息 / 剪贴板），再开始翻译；不直接开翻，防手滑误触。
                             haptic(12)
-                            translateClipboard()
+                            openChoice()
                         }
                     }
                 }
@@ -651,6 +647,12 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                     onEditIntent = { editIntent() },
                     onRegenerate = { regenerate() }
                 )
+            } else if (choiceOpen) {
+                TranslateChoiceSheet(
+                    onScreen = { chooseSource(true) },
+                    onClipboard = { chooseSource(false) },
+                    onDismiss = { cancelChoice() }
+                )
             } else if (menuOpen) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     OrbFan(
@@ -689,6 +691,34 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     }
 
     // ---------------------------------------------------------------- translation
+
+    private fun openChoice() {
+        if (bubbleOpen || choiceOpen || menuOpen) return
+        choiceOpen = true
+        expandWindow()
+        haptic(12)
+    }
+
+    private fun cancelChoice() {
+        if (!choiceOpen) return
+        choiceOpen = false
+        collapseWindow()
+    }
+
+    /** 在确认页里明确选了来源：屏幕（读屏，失败再退回剪贴板）或剪贴板。 */
+    private fun chooseSource(fromScreen: Boolean) {
+        if (!choiceOpen) return
+        choiceOpen = false
+        resetBubbleState()
+        if (fromScreen) {
+            translateClipboard()
+        } else {
+            bubbleOpen = true
+            expandWindow()
+            translateMode = true
+            readFromClipboard()
+        }
+    }
 
     /**
      * Read whatever is on the clipboard and show it in the target language.
@@ -985,8 +1015,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private fun dismissBubble() {
         // Done with that copy: the orb has no reason to stay on screen.
         OrbState.clearCopied()
-        translateMode = prefs.isTranslateEnabled() && FieldWatcherService.isRunning()
+        translateMode = prefs.isTranslateEnabled()
         bubbleOpen = false
+        choiceOpen = false
         bubbleWorking = false
         resetBubbleState()
         bubbleDrafts = emptyList()

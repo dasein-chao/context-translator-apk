@@ -702,3 +702,83 @@ private fun BubbleAction(label: String, onClick: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 10.dp)
     )
 }
+
+/**
+ * 点悬浮球后的确认页：先选“读哪一段”，再开始翻译。
+ * 单击直接开翻容易被手滑/误触带偏，也分不清读的是屏幕还是剪贴板；这里把来源摆明。
+ */
+@Composable
+fun TranslateChoiceSheet(
+    onScreen: () -> Unit,
+    onClipboard: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxSize()
+            .background(Scrim.copy(alpha = 0.58f))
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onDismiss
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Surface)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {}
+                )
+                .padding(18.dp)
+        ) {
+            Text("翻译哪段？", color = TextHigh, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Box(modifier = Modifier.height(4.dp))
+            Text("先选来源再翻，选错了不会改动你的聊天内容。", color = TextMid, fontSize = 12.sp)
+
+            Box(modifier = Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Raised)
+                    .clickable { onScreen() }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text("屏幕上的消息", color = TextHigh, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("读当前聊天窗口里对方发的文字，不用先复制", color = TextMid, fontSize = 12.sp)
+            }
+            Box(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Raised)
+                    .clickable { onClipboard() }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text("剪贴板里的文字", color = TextHigh, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("读你刚刚长按复制的那句对方消息（最准）", color = TextMid, fontSize = 12.sp)
+            }
+            Box(modifier = Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    "取消",
+                    color = Accent,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onDismiss() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
