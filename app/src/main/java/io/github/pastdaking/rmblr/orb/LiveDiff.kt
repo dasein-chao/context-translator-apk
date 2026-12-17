@@ -24,7 +24,13 @@ class LiveDiff {
         val text: String,
         /** 归一化后的键，用于跨帧认同一行。 */
         val key: String,
-        val rect: android.graphics.Rect
+        /**
+         * 这行在屏幕上的像素框。
+         *
+         * 单测里没有真屏幕，传 null 即可——增量判断只认文字，
+         * 位置只是用来把译文贴回原位。
+         */
+        val rect: android.graphics.Rect?
     )
 
     /** 已经翻过的行：键 → 译文。 */
@@ -38,6 +44,12 @@ class LiveDiff {
 
     /** 本轮已经送去翻译、正在等模型回话的键，避免同一轮重复请求。 */
     private val inFlight = HashSet<String>()
+
+    /** 翻失败的行：下一帧允许重试，不然它会永远卡在屏幕上、再也不翻。 */
+    private val failedKeys = HashSet<String>()
+
+    /** 每个键已经重试过几次，防止模型一直失败时疯狂发请求。 */
+    private val retryCount = HashMap<String, Int>()
 
     /**
      * 给这一帧的每一行找一个"跨帧稳定"的身份。
@@ -84,8 +96,11 @@ class LiveDiff {
             if (translations.containsKey(r.key)) continue
             // 正在等回话的也不重复发。
             if (inFlight.contains(r.key)) continue
-            // 上一帧就有、只是这次没被认出来的（OCR 抖动），也不算新内容。
-            if (previousKeys.contains(r.key)) continue
+            // 上一帧就有、而且没翻失败的，不算新内容（OCR 抖动不重发）。
+            // 翻失败的那行要放行，不然它会永远卡在屏幕上、再也不翻第二次。
+            if (previousKeys.contains(r.key) && !failedKeys.contains(r.key)) continue
+            // 失败重试最多三次，免得模型一直失败时每 1 秒多就发一次请求。
+            if (failedKeys.contains(r.key) && retryCount.getOrDefault(r.key, 0) >= MAX_RETRY) continue
             out.add(r)
         }
         return out
@@ -106,12 +121,25 @@ class LiveDiff {
     /** 翻译回来了，记进缓存。 */
     fun putTranslation(row: Row, zh: String) {
         inFlight.remove(row.key)
-        if (zh.isNotBlank()) translations[row.key] = zh
+        if (zh.isNotBlank()) {
+            failedKeys.remove(row.key)
+            translations[row.key] = zh
+        } else {
+            // 模型什么都没回，等于没翻成：放回重试队列，下一帧再试一次。
+            markFailed(row)
+        }
     }
 
     /** 翻译失败也要把 inFlight 清掉，否则这行再也不会翻。 */
     fun failInFlight(row: Row) {
         inFlight.remove(row.key)
+        markFailed(row)
+    }
+
+    /** 记一次失败。 */
+    private fun markFailed(row: Row) {
+        failedKeys.add(row.key)
+        retryCount[row.key] = retryCount.getOrDefault(row.key, 0) + 1
     }
 
     /** 这行的译文（没有就空串）。 */
@@ -140,9 +168,13 @@ class LiveDiff {
         previousKeys = emptySet()
         previousRows.clear()
         inFlight.clear()
+        failedKeys.clear()
+        retryCount.clear()
     }
 
     companion object {
+        /** 一行最多重试几次。 */
+        private const val MAX_RETRY = 3
         /**
          * 归一化：OCR 出来的同一句话，不同帧可能大小写不同、空白不同、
          * 标点不同。全都抹平了再比，才能认出"这是同一行"。

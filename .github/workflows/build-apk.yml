@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build:
@@ -42,10 +43,54 @@ jobs:
           keyPassword=context-translator-2026
           EOF
 
+      # 先跑单元测试。实时翻译的增量逻辑、多语种清洗这些纯逻辑，
+      # 真机上很难看出错（表现为"偶尔不翻""译文跳一下"），必须靠测试钉住。
+      # 测试不过就不往下发 APK。
+      - name: Run unit tests
+        run: |
+          set +e
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee test-output.txt
+          code=${PIPESTATUS[0]}
+          if [ "$code" != "0" ]; then
+            echo "::error::单元测试失败（退出码 $code）"
+          fi
+          exit $code
+
       - name: Build release APK
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: |
+          set +e
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build-output.txt
+          code=${PIPESTATUS[0]}
+          if [ "$code" != "0" ]; then
+            echo "::error::构建失败（退出码 $code）"
+          fi
+          exit $code
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+
+      # 失败就把完整日志写进 Issue。
+      # Actions 的日志下载要管理员权限，匿名读不到；写进 Issue 就能直接读，
+      # 不用每回都去翻受限的日志接口。
+      - name: 把失败日志写进 Issue
+        if: failure()
+        run: |
+          {
+            echo "### 自动抓取的构建日志（run ${{ github.run_number }}，commit ${{ github.sha }}）"
+            echo
+            echo '```'
+            for f in test-output.txt build-output.txt; do
+              if [ -f "$f" ]; then
+                echo "#### $f"
+                tail -c 24000 "$f"
+                echo
+              fi
+            done
+            echo '```'
+          } > ci-log.md
+          gh issue create --title "构建失败日志 · run ${{ github.run_number }}" --body-file ci-log.md || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
 
       - name: Rename APK
         run: cp app/build/outputs/apk/release/*.apk context-translator.apk
@@ -54,7 +99,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: 语境翻译 APK
+          name: 看哪翻哪 APK
           body: 自动编译的 APK，直接下载安装（版本 2.6.2-ctx.${{ github.run_number }}）
           files: context-translator.apk
         env:
