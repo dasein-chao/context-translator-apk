@@ -9,6 +9,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
+import io.github.pastdaking.rmblr.ai.CloudMemory
 import io.github.pastdaking.rmblr.ai.Translator
 import io.github.pastdaking.rmblr.ui.components.Radius
 import androidx.compose.foundation.horizontalScroll

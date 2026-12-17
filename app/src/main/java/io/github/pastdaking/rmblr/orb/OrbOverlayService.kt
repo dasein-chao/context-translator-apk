@@ -872,9 +872,13 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             expandWindow()
         }
         scope.launch {
-            val ok = runCatching {
-                CloudMemory.addPerson(ctx, prefs, name, "", background)
-            }.getOrDefault(false)
+            val ok = withContext(Dispatchers.IO) {
+                // 云端慢不该把人卡住：本地已经写好了，等不上就当成功。
+                val r = withTimeoutOrNull(6_000) {
+                    runCatching { CloudMemory.addPerson(ctx, prefs, name, "", background) }.getOrDefault(false)
+                }
+                r ?: true
+            }
             val list = withContext(Dispatchers.IO) { CloudMemory.peopleList(ctx) }
             bubblePeople = list
             if (ok) {
@@ -887,14 +891,28 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         }
     }
 
+    /**
+     * 拉一次共用记忆，但不等它。
+     *
+     * 拉记忆是网络活，可能慢、可能没信号。用户点悬浮球是想要回复，不是想看进度条，
+     * 所以这里的规矩是：先用本机缓存开干，记忆在后台慢慢拉，拉到了下次生成自然带上。
+     */
+    private fun refreshMemoryAsync(ctx: android.content.Context) {
+        scope.launch(Dispatchers.IO) {
+            withTimeoutOrNull(6_000) { runCatching { CloudMemory.refresh(ctx, prefs) } }
+        }
+    }
+
     /** 打开对象选择弹层，顺手把最新的对象列表拉下来。 */
     private fun openPersonPicker() {
         haptic(12)
         bubblePersonPicker = true
+        // 先把本机缓存里的对象摆出来，不等网络。
+        bubblePeople = runCatching { CloudMemory.peopleList(applicationContext) }.getOrDefault(emptyList())
         scope.launch {
             val ctx = applicationContext
             val list = withContext(Dispatchers.IO) {
-                runCatching { CloudMemory.refresh(ctx, prefs) }
+                withTimeoutOrNull(6_000) { runCatching { CloudMemory.refresh(ctx, prefs) } }
                 CloudMemory.peopleList(ctx)
             }
             bubblePeople = list
@@ -913,11 +931,16 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubblePerson = name
         val ctx = applicationContext
         scope.launch {
-            runCatching { CloudMemory.setCurrent(ctx, prefs, name) }
+            // 先把"当前对象"写回本机缓存（generate 会读它），再生成。
+            // 顺序反了的话，这次生成还是按旧对象来的，等于没换。
+            // 写回本身是网络活，最多等几秒：本地早就生效了，云端慢就让它慢慢传。
+            withTimeoutOrNull(5_000) {
+                runCatching { CloudMemory.setCurrent(ctx, prefs, name) }
+            }
             val list = withContext(Dispatchers.IO) { CloudMemory.peopleList(ctx) }
             bubblePeople = list
+            if (bubbleSource.isNotBlank()) generate(bubbleSource)
         }
-        if (bubbleSource.isNotBlank()) generate(bubbleSource)
     }
 
     /**
@@ -963,10 +986,10 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleReplies = emptyList()
         bubbleText = null
         val ctx = applicationContext
+        // 拉记忆放到后台：慢网时先拿缓存里的记忆开干，用户不用干等。
+        refreshMemoryAsync(ctx)
         scope.launch {
             val (name, drafts, ppl, result) = withContext(Dispatchers.IO) {
-                // 拉不到（没网/令牌没配）不影响生成，继续用本机缓存的记忆
-                runCatching { CloudMemory.refresh(ctx, prefs) }
                 val person = CloudMemory.currentName(ctx)
                 val mem = CloudMemory.memoryBlock(ctx)
                 val ds = CloudMemory.draftsOf(ctx)
