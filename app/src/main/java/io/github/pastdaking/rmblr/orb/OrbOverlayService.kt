@@ -860,6 +860,33 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         }
     }
 
+    /**
+     * 新建对象落地：写进共用记忆、刷新对象列表、按新对象重新生成。
+     *
+     * 加对象失败（同名等）要明说，不然用户以为建好了，结果生成还是按旧对象来。
+     */
+    private fun finishNewPerson(name: String, background: String) {
+        val ctx = applicationContext
+        if (bubbleSource.isNotBlank()) {
+            bubbleOpen = true
+            expandWindow()
+        }
+        scope.launch {
+            val ok = runCatching {
+                CloudMemory.addPerson(ctx, prefs, name, "", background)
+            }.getOrDefault(false)
+            val list = withContext(Dispatchers.IO) { CloudMemory.peopleList(ctx) }
+            bubblePeople = list
+            if (ok) {
+                bubblePerson = name
+                bubbleNotice = "已新建对象：$name"
+            } else {
+                bubbleNotice = "没能新建对象「$name」，可能已经有同名的了。"
+            }
+            if (bubbleSource.isNotBlank()) generate(bubbleSource)
+        }
+    }
+
     /** 打开对象选择弹层，顺手把最新的对象列表拉下来。 */
     private fun openPersonPicker() {
         haptic(12)
@@ -993,35 +1020,18 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             bubbleDraft = res.draft
             if (isNewPerson) {
                 // 新建对象：先把人加进记忆（加成功才会成为当前对象），再刷新列表。
-                scope.launch {
-                    val ok = runCatching {
-                        CloudMemory.addPerson(ctx, prefs, res.person, "", res.context)
-                    }.getOrDefault(false)
-                    val list = withContext(Dispatchers.IO) { CloudMemory.peopleList(ctx) }
-                    bubblePeople = list
-                    if (ok) {
-                        bubblePerson = res.person
-                        bubbleNotice = "已新建对象：${res.person}"
-                    } else {
-                        bubbleNotice = "没能新建对象「${res.person}」，可能已经有同名的了。"
-                    }
-                    if (bubbleSource.isNotBlank()) generate(bubbleSource)
+                finishNewPerson(res.person, res.context)
+            } else {
+                if (res.person.isNotBlank() && res.person != bubblePerson) {
+                    bubblePerson = res.person
+                    // 换对象要写回共用记忆；不挡着生成，慢就慢
+                    scope.launch { runCatching { CloudMemory.setCurrent(ctx, prefs, res.person) } }
                 }
                 if (bubbleSource.isNotBlank()) {
                     bubbleOpen = true
                     expandWindow()
+                    generate(bubbleSource)
                 }
-                return@pending
-            }
-            if (res.person.isNotBlank() && res.person != bubblePerson) {
-                bubblePerson = res.person
-                // 换对象要写回共用记忆；不挡着生成，慢就慢
-                scope.launch { runCatching { CloudMemory.setCurrent(ctx, prefs, res.person) } }
-            }
-            if (bubbleSource.isNotBlank()) {
-                bubbleOpen = true
-                expandWindow()
-                generate(bubbleSource)
             }
         }
         IntentPrompt.cancelled = {
