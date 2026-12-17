@@ -197,6 +197,12 @@ fun HomeScreen(
     // 回 App 时问一下服务还在不在，不在就把按钮切回"开始"。
     var liveRunning by remember { mutableStateOf(false) }
 
+    // 首页的"聊天对象"面板：新建对象用。
+    var showNewPerson by remember { mutableStateOf(false) }
+    var newPersonName by remember { mutableStateOf("") }
+    var newPersonNotes by remember { mutableStateOf("") }
+    var newPersonNotice by remember { mutableStateOf<String?>(null) }
+
     var canOverlay by remember { mutableStateOf(false) }
     var canWatch by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -377,6 +383,179 @@ fun HomeScreen(
                     )
                 }
             )
+
+            Hairline(Modifier.padding(vertical = Space.md))
+
+            // 聊天对象：这个应用最该被看见的一栏。对象决定了 AI 用什么身份、什么语气
+            // 跟你说话——没有对象，翻译出来的回复就是一堆没温度的通用句。
+            //
+            // 以前对象只藏在「记忆」页里，新人打开应用根本不知道有这回事，悬浮球里
+            // 换对象更是要绕到补充信息页才找得到。所以首页摆出来，一眼看见、能改。
+            SectionLabel("聊天对象")
+
+            Panel {
+                var people by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+                var current by remember { mutableStateOf("") }
+                var loading by remember { mutableStateOf(true) }
+
+                LaunchedEffect(Unit) {
+                    loading = true
+                    val ctx = context.applicationContext
+                    people = withContext(Dispatchers.IO) {
+                        runCatching { CloudMemory.refresh(ctx, prefsManager) }
+                        CloudMemory.peopleList(ctx)
+                    }
+                    current = withContext(Dispatchers.IO) { CloudMemory.currentName(ctx) }
+                    loading = false
+                }
+
+                if (loading) {
+                    Text("正在读对象…", color = TextMid, fontSize = 12.sp)
+                } else if (people.isEmpty()) {
+                    Text(
+                        text = "还没有聊天对象。加一个吧——填个名字就行，AI 才知道该用" +
+                            "什么身份和语气跟你说话。背景以后随时能补。",
+                        color = TextMid,
+                        fontSize = 12.sp
+                    )
+                    Box(Modifier.height(10.dp))
+                    Button(
+                        onClick = { showNewPerson = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("＋ 新建聊天对象") }
+                } else {
+                    Text(
+                        text = "当前对象：" + (if (current.isBlank()) "（未设置）" else current),
+                        color = TextHigh,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "换个对象，AI 就会按那个人的关系和背景来说话。",
+                        color = TextMid,
+                        fontSize = 12.sp
+                    )
+                    Box(Modifier.height(10.dp))
+                    people.forEach { (name, summary) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(CutCornerShape(10.dp))
+                                .clickable {
+                                    scope.launch {
+                                        runCatching { CloudMemory.setCurrent(context.applicationContext, prefsManager, name) }
+                                        current = name
+                                    }
+                                }
+                                .padding(vertical = 7.dp, horizontal = 4.dp)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = if (name == current) "$name ✓" else name,
+                                    color = if (name == current) Accent else TextHigh,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (summary.isNotBlank()) {
+                                    Text(summary, color = TextMid, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                    Box(Modifier.height(8.dp))
+                    Text(
+                        text = "＋ 新建对象",
+                        color = Accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(CutCornerShape(8.dp))
+                            .clickable { showNewPerson = true }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+
+                // 新建对象：名字必填，其余都能留空。新人先有个对象能用起来最重要，
+                // 资料随时能在「记忆」页补。
+                if (showNewPerson) {
+                    Box(Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CutCornerShape(12.dp))
+                            .background(Raised)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            "新建聊天对象",
+                            color = TextHigh,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        OutlinedTextField(
+                            value = newPersonName,
+                            onValueChange = { newPersonName = it; newPersonNotice = null },
+                            placeholder = { Text("名字（必填），例：Angela / 学姐", fontSize = 13.sp) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = CutCornerShape(10.dp)
+                        )
+                        OutlinedTextField(
+                            value = newPersonNotes,
+                            onValueChange = { newPersonNotes = it },
+                            placeholder = { Text("背景 / 关系（可留空），例：网恋半年，她刚出国", fontSize = 13.sp) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = CutCornerShape(10.dp),
+                            maxLines = 3
+                        )
+                        if (newPersonNotice != null) {
+                            Text(newPersonNotice!!, color = Alert, fontSize = 12.sp)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    val n = newPersonName.trim()
+                                    if (n.isEmpty()) {
+                                        newPersonNotice = "名字不能为空"
+                                    } else if (people.any { it.first == n }) {
+                                        newPersonNotice = "已经有叫「$n」的对象了"
+                                    } else {
+                                        scope.launch {
+                                            val ok = CloudMemory.addPerson(
+                                                context.applicationContext, prefsManager, n, "", newPersonNotes.trim()
+                                            )
+                                            if (ok) {
+                                                newPersonName = ""
+                                                newPersonNotes = ""
+                                                showNewPerson = false
+                                                current = n
+                                                people = withContext(Dispatchers.IO) {
+                                                    CloudMemory.peopleList(context.applicationContext)
+                                                }
+                                                status = "已添加对象：$n（已设为当前对象）"
+                                            } else {
+                                                newPersonNotice = "添加失败，稍后再试"
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("保存对象") }
+                            TextButton(onClick = {
+                                showNewPerson = false
+                                newPersonName = ""
+                                newPersonNotes = ""
+                                newPersonNotice = null
+                            }) { Text("取消") }
+                        }
+                    }
+                }
+            }
 
             Hairline(Modifier.padding(vertical = Space.md))
 
