@@ -374,11 +374,11 @@ fun HomeScreen(
             // Translating is a headline feature, not a footnote — it belongs with the
             // switches that decide what the app does, not three screens further down.
             SettingRow(
-                label = "复制消息后点球出回复",
+                label = "聊天时点球出翻译和回复",
                 supporting = if (translateOn) {
-                    if (translationReady) "复制对方消息 → 点悬浮球 → 出 3 条候选"
+                    if (translationReady) "点悬浮球 → 自动读屏上对方的消息 → 翻译 + 解读 + 3 条候选"
                     else "$translationProviderLabel 还没填 Key"
-                } else "复制对方消息 → 点悬浮球 → 出 3 条候选",
+                } else "点悬浮球 → 自动读屏上对方的消息 → 翻译 + 解读 + 3 条候选",
                 icon = Icons.Default.Translate,
                 trailing = {
                     Switch(

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -349,10 +351,10 @@ fun OrbToast(text: String, tint: Color = TextHigh, modifier: Modifier = Modifier
 /**
  * The translation bubble.
  *
- * Deliberately a card floating over a scrim rather than a toast or a notification: you
- * are reading a paragraph in a language you do not speak, so it has to sit still, be
- * scrollable, and let you take the text with you. Tapping anywhere outside dismisses it,
- * because the one thing worse than no translation is a translation you cannot get rid of.
+ * Deliberately a card floating over a scrim: it has to sit still, be scrollable, and
+ * let you take the text with you. Tapping outside does NOT dismiss it — the scrim only
+ * swallows the touch, because one stray tap used to throw away everything and force
+ * the whole read-and-generate flow to start over. Closing is the explicit "关闭" button.
  */
 @Composable
 fun TranslationBubble(
@@ -368,27 +370,38 @@ fun TranslationBubble(
     personName: String = "",
     hasExtra: Boolean = false,
     readText: String = "",
+    translation: String = "",
+    breakdown: List<Translator.Gloss> = emptyList(),
+    source: String = "",
+    fromScreen: Boolean = true,
     favs: List<String> = emptyList(),
+    drafts: List<Triple<String, String, Long>> = emptyList(),
     onFav: (Translator.Reply) -> Unit = {},
     onDraft: (Translator.Reply) -> Unit = {},
+    onPickDraft: (Int) -> Unit = {},
+    onRemoveDraft: (Int) -> Unit = {},
+    onUseClipboard: () -> Unit = {},
     onEditIntent: () -> Unit = {},
     onRegenerate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showDrafts by remember { mutableStateOf(false) }
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
             .background(Scrim.copy(alpha = 0.58f))
+            // 空白处只吞掉触摸，绝不关闭：手一滑就退出去、要重新来的代价太大
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
-                onClick = onDismiss
+                onClick = {}
             )
     ) {
         Column(
             modifier = Modifier
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(Surface)
@@ -397,12 +410,13 @@ fun TranslationBubble(
                     interactionSource = remember { MutableInteractionSource() },
                     onClick = {}   // swallow taps on the card itself
                 )
-                .padding(18.dp)
+                .padding(16.dp)
         ) {
             Text(
                 text = when {
                     error != null -> "没连上"
                     replies.isNotEmpty() -> "点一条，直接填进输入框" + (if (personName.isNotBlank()) " · 语境：$personName" else "")
+                    working -> "正在翻译并理解…"
                     else -> "地道回复"
                 },
                 color = if (error != null) Alert else TextMid,
@@ -410,7 +424,32 @@ fun TranslationBubble(
                 fontWeight = FontWeight.Medium
             )
 
-            Box(modifier = Modifier.height(10.dp))
+            if (source.isNotBlank() && error == null) {
+                Box(modifier = Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "对方：" + source.replace("\n", " / "),
+                        color = TextMid,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (fromScreen) {
+                        Box(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "改用剪贴板",
+                            color = Accent,
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onUseClipboard() }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            Box(modifier = Modifier.height(8.dp))
 
             if (error == null && (working || replies.isNotEmpty())) {
                 Row(
@@ -446,25 +485,107 @@ fun TranslationBubble(
                             .padding(horizontal = 8.dp, vertical = 8.dp)
                     )
                 }
-                Box(modifier = Modifier.height(10.dp))
-            }
-
-            if (replies.isNotEmpty() && readText.isNotBlank()) {
-                Text("对方潜台词：$readText", color = TextMid, fontSize = 12.sp)
                 Box(modifier = Modifier.height(8.dp))
             }
 
             when {
-                working -> Text("正在想怎么回…", color = TextMid, fontSize = 15.sp)
-                error != null -> Text(error, color = TextHigh, fontSize = 15.sp)
-                replies.isNotEmpty() -> Column(
+                showDrafts -> Column(
                     modifier = Modifier
-                        .heightIn(max = 380.dp)
+                        .heightIn(max = 400.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("草稿箱（${drafts.size}）", color = TextHigh, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text(
+                            "返回回复",
+                            color = Accent,
+                            fontSize = 13.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showDrafts = false }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (drafts.isEmpty()) {
+                        Box(modifier = Modifier.height(8.dp))
+                        Text("草稿箱是空的。在回复卡上点「＋ 草稿」攒起来，下次直接点「填入输入框」。", color = TextMid, fontSize = 12.sp)
+                    }
+                    drafts.forEachIndexed { i, d ->
+                        Box(modifier = Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Raised)
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Text("${i + 1}. ${d.first}", color = TextHigh, fontSize = 14.sp)
+                            if (d.second.isNotBlank()) Text(d.second, color = TextMid, fontSize = 12.sp)
+                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    "填入输入框",
+                                    color = Accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onPickDraft(i) }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                                Box(modifier = Modifier.width(6.dp))
+                                Text(
+                                    "删除",
+                                    color = Alert,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onRemoveDraft(i) }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                working -> Text("正在翻译并理解…", color = TextMid, fontSize = 15.sp)
+                error != null -> Text(error, color = TextHigh, fontSize = 15.sp)
+                replies.isNotEmpty() || translation.isNotBlank() || breakdown.isNotEmpty() -> Column(
+                    modifier = Modifier
+                        .heightIn(max = 400.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (translation.isNotBlank()) {
+                        Text("翻译", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Box(modifier = Modifier.height(3.dp))
+                        Text(translation, color = TextHigh, fontSize = 15.sp)
+                        Box(modifier = Modifier.height(8.dp))
+                    }
+                    if (breakdown.isNotEmpty()) {
+                        Text("重点词句解读", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Box(modifier = Modifier.height(3.dp))
+                        breakdown.forEach { g ->
+                            Column(modifier = Modifier.padding(bottom = 4.dp)) {
+                                Text(
+                                    "· " + listOf(g.phrase, g.meaning).filter { it.isNotBlank() }.joinToString("："),
+                                    color = TextHigh,
+                                    fontSize = 13.sp
+                                )
+                                if (g.note.isNotBlank()) Text("  ${g.note}", color = TextMid, fontSize = 12.sp)
+                            }
+                        }
+                        Box(modifier = Modifier.height(4.dp))
+                    }
+                    if (readText.isNotBlank()) {
+                        Text("潜台词：$readText", color = TextMid, fontSize = 12.sp)
+                        if (replies.isNotEmpty()) Box(modifier = Modifier.height(8.dp))
+                    }
                     replies.forEachIndexed { i, r ->
                         if (i > 0) Box(modifier = Modifier.height(10.dp))
-                        ReplyCard(r, onPick, onFav, onDraft, faved = favs.contains(r.en.trim()))
+                        ReplyCard(
+                            r, onPick, onFav, onDraft,
+                            faved = favs.contains(r.en.trim()),
+                            drafted = drafts.any { it.first == r.en.trim() }
+                        )
                     }
                 }
                 else -> Text(
@@ -482,11 +603,20 @@ fun TranslationBubble(
                 Text(notice, color = Good, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
 
-            if (!working && error == null && (!text.isNullOrBlank() || replies.isNotEmpty())) {
-                Box(modifier = Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    BubbleAction("复制全文", onCopy)
-                    Box(modifier = Modifier.width(8.dp))
+            if (!working && error == null) {
+                Box(modifier = Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    BubbleAction(if (showDrafts) "返回回复" else "草稿箱 (${drafts.size})") {
+                        showDrafts = !showDrafts
+                    }
+                    Box(modifier = Modifier.weight(1f))
+                    if (!text.isNullOrBlank() || replies.isNotEmpty()) {
+                        BubbleAction("复制全文", onCopy)
+                        Box(modifier = Modifier.width(4.dp))
+                    }
                     BubbleAction("关闭", onDismiss)
                 }
             }
@@ -501,7 +631,8 @@ private fun ReplyCard(
     onPick: (Translator.Reply) -> Unit,
     onFav: (Translator.Reply) -> Unit = {},
     onDraft: (Translator.Reply) -> Unit = {},
-    faved: Boolean = false
+    faved: Boolean = false,
+    drafted: Boolean = false
 ) {
     Column(
         modifier = Modifier
@@ -545,8 +676,8 @@ private fun ReplyCard(
             )
             Box(modifier = Modifier.width(4.dp))
             Text(
-                text = "＋ 草稿",
-                color = TextMid,
+                text = if (drafted) "✓ 已存草稿" else "＋ 草稿",
+                color = if (drafted) Accent else TextMid,
                 fontSize = 12.sp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -568,6 +699,6 @@ private fun BubbleAction(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     )
 }

@@ -55,6 +55,12 @@
   .block-t{font-size:12px;font-weight:700;color:var(--brand);letter-spacing:.3px;margin-bottom:6px;
     display:flex;align-items:center;gap:6px}
   .subtext{background:var(--brand-soft);border-radius:12px;padding:12px;font-size:14px;color:#3b3268}
+  .translation{background:#f0f7ff;border:1px solid #cfe3ff;border-radius:12px;padding:12px;font-size:15px;color:#1c3d6e;line-height:1.55}
+  .gloss{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:6px}
+  .gloss p{margin:0}
+  .gloss-p{font-size:14px;font-weight:700;color:#2a2a3a}
+  .gloss-m{font-size:13px;color:#3b3268;margin-top:3px !important}
+  .gloss-n{font-size:12px;color:var(--sub);margin-top:3px !important;line-height:1.5}
   .reply{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;position:relative}
   .reply.best{border-color:var(--brand);background:linear-gradient(180deg,#faf9ff,#fff)}
   .style-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;
@@ -931,8 +937,8 @@
       p += '\n';
     }
 
-    p += '请根据以上背景和下面的对话，自己判断你和对方的关系与分寸，再生成回复。\n\n';
-    p += '【对方消息 / 本轮聊天上下文】（对方发来的原话，要回应的话；可能为空）\n' + (ctx || '（无：没有提供对方消息，不要解析对方潜台词，subtext 填 ""）') + '\n\n';
+    p += '请根据以上背景和下面的对话，自己判断你和对方的关系与分寸，再生成回复。有对方消息时先翻译（translation）再逐词解读（breakdown）再潜台词（subtext）。\n\n';
+    p += '【对方消息 / 本轮聊天上下文】（对方发来的原话，要回应的话；可能为空）\n' + (ctx || '（无：没有提供对方消息，translation、subtext 填 ""，breakdown 填 []）') + '\n\n';
     p += '【我想表达的意思】（我要说的话，不是对方说的；3 条回复都要忠实表达这个意思，绝不能把它当成对方消息）\n' + (intent || '（未填写：请根据对方消息帮我得体回应）') + '\n\n';
     if (draft) p += '【我的英文草稿，请纠错】（草稿只用于纠错润色）\n' + draft + '\n\n';
     p += '再次确认：以上【我想表达的意思】是用户自己要表达的内容，不是对方说的话；subtext 只能来自【对方消息】，没有对方消息就填空字符串。';
@@ -1097,6 +1103,19 @@
     function block(title, content, cls){
       var b=el('div','block'); b.appendChild(el('div','block-t',title));
       var c=el('div',cls||'',content); b.appendChild(c); return b;
+    }
+    if (d.translation) box.appendChild(block('对方消息翻译', d.translation, 'translation'));
+    if (d.breakdown && d.breakdown.length){
+      var gb=el('div','block'); gb.appendChild(el('div','block-t','重点词句解读 · 学会这些'));
+      d.breakdown.forEach(function(g){
+        if (!g) return;
+        var row=el('div','gloss');
+        row.appendChild(el('p','gloss-p', g.phrase || ''));
+        if (g.meaning) row.appendChild(el('p','gloss-m', g.meaning));
+        if (g.note) row.appendChild(el('p','gloss-n', g.note));
+        gb.appendChild(row);
+      });
+      box.appendChild(gb);
     }
     if (d.subtext) box.appendChild(block('对方潜台词', d.subtext, 'subtext'));
     if (d.relation_read) box.appendChild(block('关系判定', d.relation_read));
@@ -1324,7 +1343,7 @@
         }
       }
       p += '请根据背景自己判断关系和分寸，再生成回复。\n\n';
-      p += '【对方消息 / 本轮聊天上下文】（对方发来的原话；可能为空）\n' + (opts.context || '（无：没有对方消息，subtext 填 ""）') + '\n\n';
+      p += '【对方消息 / 本轮聊天上下文】（对方发来的原话；可能为空）\n' + (opts.context || '（无：没有对方消息，translation、subtext 填 ""，breakdown 填 []）') + '\n\n';
       p += '【我想表达的意思】（我要说的话，不是对方说的；回复要忠实表达它）\n' + (opts.intent || '') + '\n\n';
       if (opts.draft) p += '【我的英文草稿，请纠错】\n' + opts.draft + '\n\n';
       p += '再次确认：【我想表达的意思】不是对方消息，subtext 只能来自【对方消息】，没有就填空字符串。';

@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -294,6 +295,64 @@ class FieldWatcherService : AccessibilityService() {
             return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         } finally {
             node.recycle()
+        }
+    }
+
+    /**
+     * 读当前屏幕上那个 App 的文字（聊天消息），用来免复制直接翻译。
+     *
+     * 只读别的应用的可见窗口里非输入框的文本；跳过输入法、我们自己的悬浮窗和输入框
+     * （输入框里是用户自己打的字或提示语）。取最后几条，聊天界面最新的在下面。
+     * 读不到（无障碍没开 / 对方页面是图片）返回空串，调用方回退到剪贴板。
+     */
+    fun screenText(): String = runCatching {
+        val own = packageName
+        val roots = ArrayList<AccessibilityNodeInfo>()
+        val ws = runCatching { windows }.getOrNull().orEmpty()
+        for (w in ws) {
+            if (w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val r = runCatching { w.root }.getOrNull() ?: continue
+            if (r.packageName?.toString() == own) {
+                r.recycle()
+                continue
+            }
+            roots.add(r)
+        }
+        if (roots.isEmpty()) {
+            val r = runCatching { rootInActiveWindow }.getOrNull()
+            if (r != null && r.packageName?.toString() != own) roots.add(r)
+        }
+        val raw = ArrayList<String>()
+        for (r in roots) {
+            collectTexts(r, raw)
+            r.recycle()
+        }
+        val cleaned = ArrayList<String>()
+        for (line in raw) {
+            val t = line.replace(Regex("\\s+"), " ").trim()
+            if (t.length < 2) continue
+            if (cleaned.isNotEmpty() && cleaned.last() == t) continue
+            cleaned.add(t)
+        }
+        cleaned.takeLast(5).joinToString("\n")
+    }.getOrDefault("")
+
+    private fun collectTexts(node: AccessibilityNodeInfo, out: MutableList<String>, depth: Int = 0) {
+        if (depth > 40) return
+        val name = node.className?.toString().orEmpty()
+        val editable = node.isEditable || name.contains("EditText", true)
+        if (!editable && node.isVisibleToUser) {
+            val t = node.text?.toString()?.trim().orEmpty()
+            val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                node.hintText?.toString()?.trim().orEmpty()
+            } else ""
+            if (t.isNotEmpty() && t != hint) out.add(t)
+        }
+        for (i in 0 until node.childCount) {
+            val c = runCatching { node.getChild(i) }.getOrNull() ?: continue
+            collectTexts(c, out, depth + 1)
+            c.recycle()
         }
     }
 

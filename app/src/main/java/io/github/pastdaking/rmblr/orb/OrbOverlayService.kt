@@ -161,8 +161,13 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private var bubbleContext by mutableStateOf("")
     private var bubbleDraft by mutableStateOf("")
     private var bubbleRead by mutableStateOf("")
+    private var bubbleTranslation by mutableStateOf("")
+    private var bubbleBreakdown by mutableStateOf<List<Translator.Gloss>>(emptyList())
     private var bubbleFavs by mutableStateOf<List<String>>(emptyList())
+    private var bubbleDrafts by mutableStateOf<List<Triple<String, String, Long>>>(emptyList())
     private var bubbleSource by mutableStateOf("")
+    /** 这次气泡里的对方消息是从屏幕上读的（true）还是从剪贴板读的（false）。 */
+    private var bubbleFromScreen by mutableStateOf(false)
     private var bubblePerson by mutableStateOf("")
 
     /**
@@ -323,17 +328,21 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 // the arc. You cannot pick a tone from a menu that vanishes.
                 val busy = OrbState.phase.value != OrbPhase.IDLE || menuOpen || bubbleOpen
 
+                // 翻译模式且无障碍开着：不用先复制也能点球（直接读屏上的聊天消息，读不到再退回剪贴板）。
+                val translateReady = prefs.isTranslateEnabled() && FieldWatcherService.isRunning() &&
+                    prefs.isFloatingAssistantEnabled()
+
                 // "Keep it on screen" is an instruction, not a preference to be
                 // second-guessed, so it wins over the keyboard rule rather than being
                 // filtered by it.
                 val show = !promptOpen &&
                     (OrbState.shouldBeVisible(orbPrefs.requireKeyboard) ||
-                        busy || justCopied || orbPrefs.alwaysVisible) &&
+                        busy || justCopied || orbPrefs.alwaysVisible || translateReady) &&
                     prefs.isFloatingAssistantEnabled()
 
-                translateMode = justCopied &&
+                translateMode = translateReady || (justCopied &&
                     !OrbState.inputFocused.value &&
-                    OrbState.phase.value == OrbPhase.IDLE
+                    OrbState.phase.value == OrbPhase.IDLE)
 
                 // The home screen writes size and placement straight to prefs, so pick
                 // up any change here rather than making the operator restart the orb.
@@ -628,9 +637,17 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                     personName = bubblePerson,
                     hasExtra = bubbleContext.isNotBlank() || bubbleDraft.isNotBlank(),
                     readText = bubbleRead,
+                    translation = bubbleTranslation,
+                    breakdown = bubbleBreakdown,
+                    source = bubbleSource,
+                    fromScreen = bubbleFromScreen,
                     favs = bubbleFavs,
+                    drafts = bubbleDrafts,
                     onFav = { favReply(it) },
                     onDraft = { draftReply(it) },
+                    onPickDraft = { pickDraft(it) },
+                    onRemoveDraft = { removeDraft(it) },
+                    onUseClipboard = { useClipboard() },
                     onEditIntent = { editIntent() },
                     onRegenerate = { regenerate() }
                 )
@@ -683,31 +700,66 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
      * back. Nothing is read in the background and nothing is read unless you asked.
      */
     private fun translateClipboard() {
-        bubbleText = null
-        bubbleReplies = emptyList()
-        bubbleNotice = null
-        bubbleError = null
+        // 先读屏幕（无障碍读屏，免复制）：在点击那一刻、气泡还没展开前读，避免读到我们自己的窗口。
+        val screen = runCatching { FieldWatcherService.instance?.screenText() }.getOrNull().orEmpty().trim()
+        resetBubbleState()
         bubbleWorking = true
         bubbleOpen = true
-        bubbleIntent = ""
-        bubbleContext = ""
-        bubbleDraft = ""
-        bubbleRead = ""
-        bubbleFavs = emptyList()
-        bubbleSource = ""
-        bubblePerson = ""
         expandWindow()
         haptic(14)
 
+        if (screen.isNotBlank()) {
+            bubbleSource = screen
+            bubbleFromScreen = true
+            generate(screen)
+            return
+        }
+        readFromClipboard()
+    }
+
+    /** 回退路线：从剪贴板读对方消息（屏幕上读不到文字时用，或用户手动点「改用剪贴板」）。 */
+    private fun readFromClipboard() {
+        bubbleFromScreen = false
+        bubbleWorking = true
+        bubbleError = null
+        bubbleNotice = null
         readClipboardWithFocus { copied ->
             if (copied.isNullOrBlank()) {
                 bubbleWorking = false
-                bubbleError = "剪贴板是空的。先复制对方那句话，再点悬浮球。"
+                bubbleError = "没读到屏幕上的消息，剪贴板也是空的。先复制对方那句话，再点悬浮球。"
                 return@readClipboardWithFocus
             }
             bubbleSource = copied
             generate(copied)
         }
+    }
+
+    private fun useClipboard() {
+        if (bubbleWorking) return
+        haptic(12)
+        bubbleReplies = emptyList()
+        bubbleTranslation = ""
+        bubbleBreakdown = emptyList()
+        bubbleRead = ""
+        bubbleText = null
+        readFromClipboard()
+    }
+
+    private fun resetBubbleState() {
+        bubbleText = null
+        bubbleReplies = emptyList()
+        bubbleNotice = null
+        bubbleError = null
+        bubbleRead = ""
+        bubbleTranslation = ""
+        bubbleBreakdown = emptyList()
+        bubbleFavs = emptyList()
+        bubbleSource = ""
+        bubbleFromScreen = false
+        bubblePerson = ""
+        bubbleIntent = ""
+        bubbleContext = ""
+        bubbleDraft = ""
     }
 
     /** 用 source 生成 3 条候选：先拉一次和网页共用的记忆，再把语境 + 意图拼进 prompt。 */
@@ -719,25 +771,32 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleNotice = null
         bubbleError = null
         bubbleRead = ""
+        bubbleTranslation = ""
+        bubbleBreakdown = emptyList()
         bubbleReplies = emptyList()
         bubbleText = null
         val ctx = applicationContext
         scope.launch {
-            val (name, result) = withContext(Dispatchers.IO) {
+            val (name, drafts, result) = withContext(Dispatchers.IO) {
                 // 拉不到（没网/令牌没配）不影响生成，继续用本机缓存的记忆
                 runCatching { CloudMemory.refresh(ctx, prefs) }
                 val person = CloudMemory.currentName(ctx)
                 val mem = CloudMemory.memoryBlock(ctx)
-                person to Translator.translateReplies(source, prefs, mem, intentNow, contextNow, draftNow)
+                val ds = CloudMemory.draftsOf(ctx)
+                Triple(person, ds, Translator.translateReplies(source, prefs, mem, intentNow, contextNow, draftNow))
             }
             bubblePerson = name
+            bubbleDrafts = drafts
             bubbleWorking = false
             result
                 .onSuccess {
                     bubbleReplies = it.replies
                     bubbleRead = it.read
+                    bubbleTranslation = it.translation
+                    bubbleBreakdown = it.breakdown
                     bubbleFavs = CloudMemory.favsOf(ctx, name)
                     bubbleText = it.raw
+                    if (it.source.isNotBlank()) bubbleSource = it.source
                 }
                 .onFailure { bubbleError = it.message ?: "这次没翻出来，再点一下试试。" }
         }
@@ -808,13 +867,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private fun pickReply(reply: Translator.Reply) {
         val text = reply.en.trim()
         if (text.isEmpty()) return
-        val watcher = FieldWatcherService.instance
-        val written = watcher?.insertAtCursor(text) == true
-        if (!written) {
-            runCatching {
-                clipboard?.setPrimaryClip(ClipData.newPlainText("RMBLR", text))
-            }
-        }
+        val written = insertText(text)
         haptic(if (written) 22 else 40)
         bubbleNotice = if (written) "已填进输入框" else "已复制，长按输入框粘贴"
         // 把这一轮（对方说的 + 我发的）记进和网页共用的记忆里；失败不打扰
@@ -823,6 +876,18 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             val ctx = applicationContext
             scope.launch { runCatching { CloudMemory.recordRound(ctx, prefs, them, text) } }
         }
+    }
+
+    /** 把一段英文写进正在输入的框（无障碍 ACTION_PASTE）；失败退回复制到剪贴板。 */
+    private fun insertText(text: String): Boolean {
+        val watcher = FieldWatcherService.instance
+        val written = watcher?.insertAtCursor(text) == true
+        if (!written) {
+            runCatching {
+                clipboard?.setPrimaryClip(ClipData.newPlainText("RMBLR", text))
+            }
+        }
+        return written
     }
 
     /** 候选卡上的 ☆ 收藏：加到当前对象的 favs，写回共用记忆（网页版同款收藏）。 */
@@ -843,15 +908,45 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         }
     }
 
-    /** 候选卡上的 ＋ 草稿：放进草稿箱，写回共用记忆。 */
+    /** 候选卡上的 ＋ 草稿：放进草稿箱，写回共用记忆；气泡里点「草稿箱」就能直接用。 */
     private fun draftReply(reply: Translator.Reply) {
         val en = reply.en.trim()
         if (en.isEmpty()) return
         val ctx = applicationContext
         haptic(12)
-        bubbleNotice = "已放进草稿箱（App 底部「记忆」里能看）"
+        if (bubbleDrafts.any { it.first == en }) {
+            bubbleNotice = "这条已经在草稿箱里了"
+            return
+        }
+        bubbleDrafts = bubbleDrafts + Triple(en, reply.zh, System.currentTimeMillis())
+        bubbleNotice = "已存进草稿箱（点下方「草稿箱」可直接填入输入框）"
         scope.launch {
             runCatching { CloudMemory.addDraft(ctx, prefs, en, reply.zh) }
+        }
+    }
+
+    /** 气泡草稿箱里点「填入输入框」：把那条草稿写进聊天输入框，不用离开气泡。 */
+    private fun pickDraft(index: Int) {
+        val d = bubbleDrafts.getOrNull(index) ?: return
+        val written = insertText(d.first)
+        haptic(if (written) 22 else 40)
+        bubbleNotice = if (written) "已从草稿箱填进输入框" else "已复制草稿，长按输入框粘贴"
+    }
+
+    /** 气泡草稿箱里点「删除」。 */
+    private fun removeDraft(index: Int) {
+        val d = bubbleDrafts.getOrNull(index) ?: return
+        val ctx = applicationContext
+        haptic(12)
+        bubbleDrafts = bubbleDrafts.filterIndexed { i, _ -> i != index }
+        bubbleNotice = "已删除草稿"
+        scope.launch {
+            runCatching {
+                // 按 en 文本找下标删，避免本地列表和云端快照下标错位
+                val now = CloudMemory.draftsOf(ctx)
+                val real = now.indexOfFirst { it.first == d.first }
+                if (real >= 0) CloudMemory.removeDraft(ctx, prefs, real)
+            }
         }
     }
 
@@ -890,20 +985,11 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private fun dismissBubble() {
         // Done with that copy: the orb has no reason to stay on screen.
         OrbState.clearCopied()
-        translateMode = false
+        translateMode = prefs.isTranslateEnabled() && FieldWatcherService.isRunning()
         bubbleOpen = false
         bubbleWorking = false
-        bubbleText = null
-        bubbleReplies = emptyList()
-        bubbleNotice = null
-        bubbleError = null
-        bubbleIntent = ""
-        bubbleContext = ""
-        bubbleDraft = ""
-        bubbleRead = ""
-        bubbleFavs = emptyList()
-        bubbleSource = ""
-        bubblePerson = ""
+        resetBubbleState()
+        bubbleDrafts = emptyList()
         collapseWindow()
     }
 

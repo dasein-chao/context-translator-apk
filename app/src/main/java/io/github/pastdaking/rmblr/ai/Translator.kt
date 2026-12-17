@@ -22,17 +22,29 @@ object Translator {
         val recommended: Boolean
     )
 
-    /** 一次翻译的结果：结构化候选 + 供复制/兜底显示的整段文本。 */
-    data class ReplySet(val replies: List<Reply>, val raw: String, val read: String = "")
+    /** 对方消息里一个值得学的词/短语。 */
+    data class Gloss(val phrase: String, val meaning: String, val note: String)
+
+    /** 一次翻译的结果：翻译 + 逐词解读 + 潜台词 + 候选 + 整段文本。 */
+    data class ReplySet(
+        val replies: List<Reply>,
+        val raw: String,
+        val read: String = "",
+        val translation: String = "",
+        val breakdown: List<Gloss> = emptyList(),
+        val source: String = ""
+    )
 
     private val systemPrompt = """你是一名「社交语境地道翻译助手」，专为跨语言聊天设计。目标不是逐字翻译，而是让母语者读起来自然、得体、符合当前关系分寸。
 
-工作流程：
-0. 先分清谁说的话：【对方消息（用户复制的剪贴板内容）】是对方发来的原话，是要回应的话，可能为空；【我想表达的意思】是用户自己要说的内容，不是对方说的，不能当成对方消息解析潜台词，也不能改写成"他说…"。允许中英混写（如"should 我还要考试我好累"里的 should 是用户想用的英文词，整句都是用户想表达的意思）；【我的英文草稿】只用于纠错润色。
-1. 解析对方潜台词：只针对【对方消息】。剪贴板里没有对方消息时，read 留空字符串 ""，绝不能拿【我想表达的意思】凑数。
-2. 自己判断关系分寸：从对方消息的用词和语气判断是暧昧拉扯/普通朋友/同学同事/家人哪种，决定语气。判断不准时按偏保守的分寸处理。
-3. 决定回复内容（优先级固定）：用户给了【我想表达的意思】→ 3 条回复都忠实表达这个意思，可以润色语气，不能改掉原意，也不能把它当成对方说的话去回应；用户没给 → 才基于对方消息推测最可能想表达的回应。
-4. 生成 3 条不同分寸的回复：俏皮/温柔/简短三类，标出最推荐的一条。每条附中文回译 + 地道点拨。
+工作流程（每次按顺序完整执行）：
+0. 先分清谁说的话：【对方消息（屏幕上对方发来的原话，或用户复制的文字）】是对方发来的话，是要回应的话，可能为空；【我想表达的意思】是用户自己要说的内容，不是对方说的，不能当成对方消息解析翻译/解读/潜台词，也不能改写成"他说…"。允许中英混写（如"should 我还要考试我好累"里的 should 是用户想用的英文词，整句都是用户想表达的意思）；【我的英文草稿】只用于纠错润色。
+1. 先翻译对方消息：把【对方消息】翻成自然通顺的中文，填进 translation。忠实原意、不加戏、不解释；没有对方消息时 translation 填 ""。
+2. 再解读关键词句：从【对方消息】里挑 2-5 个真正影响理解、值得学的词/短语/缩写/语气词/俚语，填进 breakdown 数组：phrase 照抄原文里的词或短语；meaning 写它在这个语境里的中文意思；note 写为什么这么理解、语气轻重、容易误解的点。不要拆成整句单词表；没有对方消息时 breakdown 填 []。
+3. 解析对方潜台词：只针对【对方消息】。没有对方消息时 read 留空字符串 ""，绝不能拿【我想表达的意思】凑数。
+4. 自己判断关系分寸：从对方消息的用词和语气判断是暧昧拉扯/普通朋友/同学同事/家人哪种，决定语气。判断不准时按偏保守的分寸处理。
+5. 决定回复内容（优先级固定）：用户给了【我想表达的意思】→ 3 条回复都忠实表达这个意思，可以润色语气，不能改掉原意，也不能把它当成对方说的话去回应；用户没给 → 才基于对方消息推测最可能想表达的回应。
+6. 生成 3 条不同分寸的回复：俏皮/温柔/简短三类，标出最推荐的一条。每条附中文回译 + 地道点拨。
 
 关系分寸参考（你自己判断）：
 【暧昧拉扯】俏皮、可调情、敢用 😉 和 miss me；称呼用 Ate/Kuya/Didi；别正式客套。
@@ -47,37 +59,81 @@ object Translator {
 
 严格输出 JSON，不要任何 JSON 以外的文字：
 {
-  "read": "仅当有对方消息时：对方潜台词 + 我该用的分寸（一句中文，≤40字）；没有对方消息就填空字符串，绝不能把【我想表达的意思】当对方消息写进来",
+  "translation": "仅当有对方消息时：对方那句话的中文翻译（自然通顺，不加戏）；没有对方消息填 \"\"",
+  "breakdown": [
+    {"phrase":"原文里的词/短语（照抄原文）","meaning":"它在这个语境里的中文意思","note":"为什么这么理解 / 语气轻重 / 容易误解的点"}
+  ],
+  "read": "仅当有对方消息时：对方潜台词 + 我该用的分寸（一句中文，≤40字）；没有对方消息填空字符串，绝不能把【我想表达的意思】当对方消息写进来",
   "replies": [
     {"style":"风格标签","recommended":true,"en":"英文回复","zh":"中文回译","tip":"地道点拨"},
     ... 共 3 条，恰好一条 recommended 为 true ...
   ]
-}"""
+}
+有对方消息时：translation 必须非空、breakdown 至少 2 条；没有对方消息时：translation 和 read 填 ""，breakdown 填 []。"""
 
     /** 把共用记忆（对象背景+最近对话）和用户补充的信息拼进系统提示；都没有就原样返回。 */
     private fun buildPrompt(memoryBlock: String, intent: String, context: String = "", draft: String = ""): String {
-        if (memoryBlock.isBlank() && intent.isBlank() && context.isBlank() && draft.isBlank()) return systemPrompt
         val sb = StringBuilder(systemPrompt)
         if (memoryBlock.isNotBlank()) sb.append("\n\n").append(memoryBlock)
         if (context.isNotBlank()) sb.append("\n\n【补充上下文（对方前面说了什么 / 背景，参考用）】\n").append(context)
         if (draft.isNotBlank()) sb.append("\n\n【我的英文草稿，请纠错】（只用于纠错润色）\n").append(draft)
-        if (intent.isNotBlank()) sb.append("\n\n【我想表达的意思】（我要说的话，不是对方说的；3 条回复必须忠实表达它，绝不能当成对方消息，read 里也不许写成\"他说…\"）\n").append(intent)
-        sb.append("\n\n再次确认：用户消息里的原文才是对方消息，read 只解析它；【我想表达的意思】是用户自己要说的内容。\n仍然只输出上面要求的 JSON，不要输出任何别的文字。")
+        if (intent.isNotBlank()) sb.append("\n\n【我想表达的意思】（我要说的话，不是对方说的；3 条回复必须忠实表达它，绝不能当成对方消息，translation/breakdown/read 里都不许出现它）\n").append(intent)
+        sb.append("\n\n再次确认：用户消息里的原文才是对方消息，translation/breakdown/read 只针对它；【我想表达的意思】是用户自己要说的内容。有对方消息就先翻译再逐词解读再潜台词。\n仍然只输出上面要求的 JSON，不要输出任何别的文字。")
         return sb.toString()
     }
 
-    /** 从模型输出里取潜台词/分寸提示；没有就是空串。 */
-    private fun parseRead(raw: String): String = runCatching {
+    private fun jsonObject(raw: String): JSONObject? = runCatching {
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
-        if (start < 0 || end <= start) return@runCatching ""
-        org.json.JSONObject(raw.substring(start, end + 1)).optString("read", "").trim()
-    }.getOrDefault("")
+        if (start < 0 || end <= start) null else JSONObject(raw.substring(start, end + 1))
+    }.getOrNull()
 
-    /** 把模型返回的 JSON 格式化成气泡里可读的文本。 */
+    /** 从模型输出里取潜台词/分寸提示；没有就是空串。 */
+    private fun parseRead(raw: String): String = jsonObject(raw)?.optString("read", "")?.trim().orEmpty()
+
+    /** 对方消息的中文翻译；没有对方消息就是空串。 */
+    private fun parseTranslation(raw: String): String = jsonObject(raw)?.optString("translation", "")?.trim().orEmpty()
+
+    /** 逐词解读列表；解析不了就是空列表。 */
+    private fun parseBreakdown(raw: String): List<Gloss> = runCatching {
+        val arr = jsonObject(raw)?.optJSONArray("breakdown") ?: return@runCatching emptyList()
+        val out = ArrayList<Gloss>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val phrase = o.optString("phrase", "").trim()
+            val meaning = o.optString("meaning", "").trim()
+            if (phrase.isBlank() && meaning.isBlank()) continue
+            out.add(Gloss(phrase, meaning, o.optString("note", "").trim()))
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    /** 把模型返回的 JSON 格式化成可复制的整段文本：翻译 → 解读 → 潜台词 → 3 条回复。 */
     private fun format(raw: String): String = try {
-        val arr = JSONObject(raw).optJSONArray("replies") ?: return raw
+        val root = jsonObject(raw) ?: return raw
+        val arr = root.optJSONArray("replies") ?: return raw
         val sb = StringBuilder()
+        val tr = root.optString("translation", "").trim()
+        if (tr.isNotBlank()) sb.append("【翻译】").append(tr).append("\n")
+        val bd = root.optJSONArray("breakdown")
+        if (bd != null && bd.length() > 0) {
+            val lines = StringBuilder()
+            for (i in 0 until bd.length()) {
+                val g = bd.optJSONObject(i) ?: continue
+                val p = g.optString("phrase", "").trim()
+                val m = g.optString("meaning", "").trim()
+                val n = g.optString("note", "").trim()
+                if (p.isBlank() && m.isBlank()) continue
+                lines.append("· ").append(p)
+                if (m.isNotBlank()) lines.append("：").append(m)
+                if (n.isNotBlank()) lines.append("（").append(n).append("）")
+                lines.append("\n")
+            }
+            if (lines.isNotEmpty()) sb.append("【解读】\n").append(lines)
+        }
+        val rd = root.optString("read", "").trim()
+        if (rd.isNotBlank()) sb.append("【潜台词】").append(rd).append("\n")
+        if (sb.isNotEmpty()) sb.append("\n")
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
             val star = if (o.optBoolean("recommended", false)) "★ " else ""
@@ -131,7 +187,7 @@ object Translator {
         draft: String = ""
     ): Result<ReplySet> {
         val source = text.trim()
-        if (source.isEmpty()) return Result.failure(IllegalStateException("Nothing to translate. Copy some text first."))
+        if (source.isEmpty()) return Result.failure(IllegalStateException("没读到对方消息。先复制对方那句话，再点悬浮球。"))
         val prompt = buildPrompt(memoryBlock, intent, context, draft)
 
         val call: suspend (String) -> Result<String> = { p ->
@@ -154,13 +210,20 @@ object Translator {
         }
         return call(prompt).mapCatching { raw ->
             val replies = parseReplies(raw)
-            ReplySet(replies = replies, raw = if (replies.isNotEmpty()) format(raw) else raw, read = parseRead(raw))
+            ReplySet(
+                replies = replies,
+                raw = if (replies.isNotEmpty()) format(raw) else raw,
+                read = parseRead(raw),
+                translation = parseTranslation(raw),
+                breakdown = parseBreakdown(raw),
+                source = source
+            )
         }
     }
 
     suspend fun translate(text: String, prefs: PreferencesManager, into: String? = null): Result<String> {
         val source = text.trim()
-        if (source.isEmpty()) return Result.failure(IllegalStateException("Nothing to translate. Copy some text first."))
+        if (source.isEmpty()) return Result.failure(IllegalStateException("没读到对方消息。先复制对方那句话，再点悬浮球。"))
 
         val call: suspend (String) -> Result<String> = { prompt ->
             if (prefs.getTextProvider() == TextProvider.GEMINI) {
