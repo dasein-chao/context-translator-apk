@@ -116,6 +116,79 @@ class ScreenTextTest {
     }
 
     @Test
+    fun `一个字的中文也是消息不能当噪音丢掉`() {
+        // "嗯""好""在"在聊天里太常见了。滤掉它们，划界就找不到我那条消息，
+        // 对方这一轮说的话会连带上一轮的一起被收进来。
+        assertFalse(ScreenText.isNoise("嗯"))
+        assertFalse(ScreenText.isNoise("好"))
+        assertFalse(ScreenText.isNoise("在"))
+        // 纯符号还是噪音。
+        assertTrue(ScreenText.isNoise("。"))
+        assertTrue(ScreenText.isNoise("!"))
+    }
+
+    @Test
+    fun `我的单字消息也能当划界的界`() {
+        // "在吗"→我回"在"→"想你了"。我那条"在"只有一个字，
+        // 但它必须被认出来是"我的"，否则界就断在错的地方。
+        val lines = listOf(
+            opponent("在吗", top = bodyTop),
+            mine("在", top = bodyTop + 100),
+            opponent("想你了", top = bodyTop + 200)
+        )
+        assertEquals(listOf("想你了"), ScreenText.pickOpponentLines(lines, width, height))
+    }
+
+    @Test
+    fun `对方连着发的单字消息都要收到`() {
+        val lines = listOf(
+            opponent("嗯", top = bodyTop),
+            opponent("好", top = bodyTop + 50),
+            opponent("在", top = bodyTop + 100)
+        )
+        assertEquals(listOf("嗯", "好", "在"), ScreenText.pickOpponentLines(lines, width, height))
+    }
+
+    @Test
+    fun `输入框的提示语不是消息`() {
+        // 输入框的提示语贴在屏幕最下面。要是把它当成对方刚说的话，划界就在它那里
+        // 断了，对方这一轮的内容一条都收不到。
+        assertTrue(ScreenText.isNoise("请输入..."))
+        assertTrue(ScreenText.isNoise("说点什么…"))
+        assertTrue(ScreenText.isNoise("在这里输入内容..."))
+        assertTrue(ScreenText.isNoise("Type a message"))
+        assertTrue(ScreenText.isNoise("输入内容..."))
+        assertTrue(ScreenText.isNoise("点击输入..."))
+    }
+
+    @Test
+    fun `长得像输入提示的真消息不能被误伤`() {
+        assertFalse(ScreenText.isNoise("输入法坏了"))
+        assertFalse(ScreenText.isNoise("我输入过了"))
+        assertFalse(ScreenText.isNoise("发消息给我"))
+        assertFalse(ScreenText.isNoise("我想发消息给你"))
+        assertFalse(ScreenText.isNoise("点这里说点什么"))
+        // 带省略号也一样：提示语只看"前缀后面是不是只剩标点"。
+        assertFalse(ScreenText.isNoise("输入法坏了..."))
+        assertFalse(ScreenText.isNoise("发消息给我..."))
+        assertFalse(ScreenText.isNoise("我想发消息给你..."))
+    }
+
+    @Test
+    fun `输入框提示语不会把对方的消息一起吞掉`() {
+        val lines = listOf(
+            opponent("对方说的第一句", top = bodyTop),
+            opponent("对方说的第二句", top = bodyTop + 100),
+            mine("我回的", top = bodyTop + 200),
+            ScreenText.Line("请输入...", 30, height - 150, 300)
+        )
+        assertEquals(
+            listOf("对方说的第一句", "对方说的第二句"),
+            ScreenText.pickOpponentLines(lines, width, height)
+        )
+    }
+
+    @Test
     fun `界面标题状态和时间戳不算消息`() {
         assertTrue(ScreenText.isNoise("最近在线: 19分钟前"))
         assertTrue(ScreenText.isNoise("20:22"))

@@ -71,6 +71,47 @@ object ScreenText {
         "最近在线", "last seen", "online now", "最后上线", "在线"
     )
 
+    /**
+     * 聊天输入框的提示语。
+     *
+     * 这些词的样子千变万化——"请输入…"、"Type a message"、"说点什么"、"发消息"……
+     * 只做整行精确匹配太窄，漏掉一个就出事：漏掉的提示语会被当成对方刚说的话，
+     * 从下往上划界时就在它那里断了，对方这一轮的内容一条都收不到。
+     *
+     * 认法：去掉结尾的省略号/句点后，整行正好等于某个词干。这样"输入法坏了"这种
+     * 真消息不会被误伤——它不等于任何一个词干。
+     */
+    private val INPUT_HINT_STEMS = setOf(
+        "请输入", "请输入消息", "请输入内容", "输入", "输入消息", "输入内容",
+        "在此输入", "在这里输入", "在这里输入内容", "说点什么", "写点什么",
+        "发消息", "发一条消息", "有什么想说的", "输入点啥",
+        "type a message", "type here", "type something", "type your message",
+        "enter a message", "enter message", "tap to type", "write a message",
+        "say something", "message"
+    )
+
+    /** 行尾的省略号、句点。 */
+    private val HINT_TAIL = Regex("[\\s.。…·•]+$")
+
+    /**
+     * 输入框提示语的起头。
+     *
+     * 单独用前缀会误伤真消息（"发消息给我"是句话，"输入法坏了"也是句话），所以前缀
+     * 后面只允许跟标点：输入框的提示是"在这里输入…"这样，而"输入法坏了…"不是。
+     */
+    private val INPUT_HINT_PREFIXES = listOf(
+        "请输入", "在这里输入", "在此输入", "点击输入", "输入",
+        "type a message", "type here", "type something", "type your message",
+        "enter a message", "enter message", "tap to type", "write a message",
+        "say something", "message"
+    )
+
+    /** 行尾带省略号或句点的。 */
+    private val ENDS_WITH_ELLIPSIS = Regex("[.。…·•]+\\s*$")
+
+    /** 只由标点和空白组成的（提示语前缀后面剩下的那截）。 */
+    private val PUNCT_ONLY = Regex("^[\\s.。…·•!?！？:：]*$")
+
     private val TIME_ONLY = Regex("^[\\d\\s:：./\\-+,，。!！?？~～*_]+$")
     private val DATE_PREFIX = Regex("^\\d{1,4}[年/-]\\d{1,2}([月/-]\\d{1,2}日?)?.*$")
     private val HAS_WORD = Regex("[A-Za-z\\u4e00-\\u9fff]")
@@ -94,10 +135,13 @@ object ScreenText {
         // 这两个是"谁说的"标记，单独留给 isMine 判断，不当噪音丢掉。
         // 必须在长度判断之前——"我"和"你"都只有一个字。
         if (t == "我" || t == "你" || t.equals("me", ignoreCase = true)) return false
-        if (t.length < 2) return true
         val lower = t.lowercase()
+        // 一个字的中文是正经消息——"嗯""好""在"在聊天里太常见了，滤掉就丢内容。
+        // 只有纯符号、纯空白才算噪音。
+        if (t.length < 2) return !t.any { it.isLetterOrDigit() }
         if (lower in NOISE_EXACT) return true
         if (lower in TOOLBAR_HINT) return true
+        if (isInputHint(t)) return true
         if (HEADER_HINT.any { lower.startsWith(it) }) return true
         if (TIME_ONLY.matches(t)) return true
         if (DATE_PREFIX.matches(t)) return true
@@ -161,38 +205,42 @@ object ScreenText {
         }
         if (items.isEmpty()) return emptyList()
 
-        // 找"我说的"消息在哪一段。
-        //
-        // 聊天窗口里最新的消息在最下面。如果我刚发过言，最新的那条就是我的——那要取的是
-        // 它**上面**对方连着说的那几句（这一轮对方说的话）。
-        //
-        // 如果最新的消息是对方说的（我还没回），那要取的就是从它往上的那一整段对方的话，
-        // 一直回溯到我上一条消息为止。
-        //
-        // 两种情况合起来就是：取对方这一轮说的全部话，边界是我上一条消息。
-        val lastMineIdx = items.indexOfLast { isMine(it.line, screenWidth) }
-        val opponentPart: List<Item> = when {
-            // 最后一条是我的：取它上面紧挨着的那一段对方的话。
-            lastMineIdx >= 0 && lastMineIdx == items.size - 1 -> {
-                // 往回找，找不到我的消息之前的那段对方的话。
-                var i = lastMineIdx - 1
-                val start = i
-                while (i >= 0 && !isMine(items[i].line, screenWidth)) i--
-                items.subList(i + 1, start + 1)
-            }
-            // 最后一条是对方说的：从它往上，直到我上一条消息为止。
-            lastMineIdx >= 0 -> items.subList(lastMineIdx + 1, items.size)
-            // 整屏没有我的消息：全收。
-            else -> items
+        val opponent = opponentItems(items, screenWidth)
+
+        return finalize(opponent, maxLines)
+    }
+
+    /**
+     * 划出「对方这一轮说了什么」。
+     *
+     * 从最底下往上扫：连续的对方消息都收，一碰到我的消息就停——那是这一轮的边界，
+     * 再往上是上一轮的话，不该混进来。
+     *
+     * 最底下那条如果是我自己刚发的（我回完言了），先跳过它，继续往上找对方的。
+     * 我连着发了两条（"在" + "怎么啦"）就跳过两条。
+     */
+    private fun opponentItems(items: List<Item>, screenWidth: Int): List<Item> {
+        val opponentPart = ArrayList<Item>()
+        var idx = items.size - 1
+        // 跳过最下面的连续"我的"消息。
+        while (idx >= 0 && isMine(items[idx].line, screenWidth)) idx--
+        // 从这里往上收对方的，碰到我的就停。
+        while (idx >= 0 && !isMine(items[idx].line, screenWidth)) {
+            opponentPart.add(0, items[idx])
+            idx--
         }
-
         // 对方这部分的行里可能还混着我自己的（连续的对话里交替出现），逐条过滤。
-        val opponent = opponentPart.filter { !isMine(it.line, screenWidth) }
+        return opponentPart.filter { !isMine(it.line, screenWidth) }
+    }
 
-        // 保持屏幕上从上到下的顺序，并去掉相邻重复。
-        // 相邻重复是这么来的：引用块和它引用的原消息在屏幕上挨着，内容一模一样，
-        // 留着两份模型会以为对方说了两遍。用屏幕顺序上的相邻来判，而不是内容全等——
-        // 对方隔了很久又说同一句，那是两句话，不该被合并。
+    /**
+     * 去掉相邻重复的，再砍掉超出上限的旧消息。
+     *
+     * 相邻重复是这么来的：引用块和它引用的原消息在屏幕上挨着，内容一模一样，
+     * 留着两份模型会以为对方说了两遍。用屏幕顺序上的相邻来判，而不是内容全等——
+     * 对方隔了很久又说同一句，那是两句话，不该被合并。
+     */
+    private fun finalize(opponent: List<Item>, maxLines: Int): List<String> {
         val result = ArrayList<String>()
         var prevIdx = -1          // 上一行处理到哪了（标签行也要推进，否则"相邻"会错位）
         var lastKeptText: String? = null
@@ -227,6 +275,31 @@ object ScreenText {
     fun isSpeakerLabel(text: String): Boolean {
         val t = normalize(text)
         return t == "我" || t == "你" || t.equals("me", ignoreCase = true)
+    }
+
+    /**
+     * 这是聊天输入框的提示语吗？
+     *
+     * 判断依据只有一条：去掉结尾的省略号/句点之后，整行正好等于某个输入框词干。
+     * 所以"输入法坏了"、"我输入过了"这种真消息不会被误伤。
+     */
+    fun isInputHint(raw: String): Boolean {
+        val t = normalize(raw)
+        if (t.isEmpty()) return false
+        val lower = t.lowercase()
+        if (lower in INPUT_HINT_STEMS) return true
+        // 词干 + 行尾省略号：把行尾的省略号去掉后，整行正好是输入框的词干。
+        val stripped = t.replace(HINT_TAIL, "")
+        if (stripped.isNotEmpty() && stripped.lowercase() in INPUT_HINT_STEMS) return true
+        // 前缀 + 行尾省略号：行尾带省略号，行首是输入框那套词，剩下的是标点。
+        if (ENDS_WITH_ELLIPSIS.containsMatchIn(t)) {
+            for (p in INPUT_HINT_PREFIXES) {
+                if (!lower.startsWith(p)) continue
+                val rest = t.substring(p.length).trim()
+                if (rest.isEmpty() || PUNCT_ONLY.matches(rest)) return true
+            }
+        }
+        return false
     }
 
     fun normalize(s: String): String =
