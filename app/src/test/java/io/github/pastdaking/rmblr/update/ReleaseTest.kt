@@ -6,8 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /**
  * The two pieces of update logic that can be wrong without anyone noticing.
@@ -18,10 +16,9 @@ import org.robolectric.RobolectricTestRunner
  * APK attached takes the whole background check down. Neither is visible in a screenshot,
  * so they are tested.
  *
- * Robolectric because org.json is an Android class: the stub on the plain unit-test
- * classpath throws on every method rather than parsing anything.
+ * org.json is an Android class, so the unit tests pull in a real implementation of it
+ * (org.json:json) rather than the stub that throws on every call. No emulator needed.
  */
-@RunWith(RobolectricTestRunner::class)
 class ReleaseTest {
 
     @Test
@@ -134,9 +131,11 @@ class ReleaseTest {
     fun `the shipping version has a changelog entry`() {
         // The one that breaks silently: bump versionName in build.gradle.kts, forget to
         // add the entry, and the update ships with no What's New sheet at all.
+        // CI 的版本号带 -ctx.N 后缀（每次构建递增），所以按基础版本号去查。
+        val shipping = io.github.pastdaking.rmblr.BuildConfig.VERSION_NAME.substringBefore("-ctx.")
         assertTrue(
-            "No Changelog entry for ${io.github.pastdaking.rmblr.BuildConfig.VERSION_NAME}",
-            Changelog.forVersion(io.github.pastdaking.rmblr.BuildConfig.VERSION_NAME) != null
+            "No Changelog entry for $shipping",
+            Changelog.forVersion(shipping) != null
         )
     }
 }

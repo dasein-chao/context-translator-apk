@@ -3,7 +3,6 @@ package io.github.pastdaking.rmblr.orb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -164,7 +163,7 @@ class LiveDiffTest {
         d.putTranslation(rows[0], "你好")
         d.reset()
 
-        assertNull(d.translationOf(rows[0]))
+        assertEquals("", d.translationOf(rows[0]))
         assertEquals(1, d.newRows(rows).size)
     }
 }
