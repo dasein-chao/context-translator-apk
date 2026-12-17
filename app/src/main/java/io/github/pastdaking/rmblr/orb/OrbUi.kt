@@ -437,7 +437,8 @@ fun TranslationBubble(
                     error != null -> "没连上"
                     screenFailed -> "没读到屏幕上的消息"
                     replies.isNotEmpty() -> "点一条，直接填进输入框" + (if (personName.isNotBlank()) " · 语境：$personName" else "")
-                    working -> "正在翻译并理解…"
+                    // 加载提示正文区已经有一处了，标题栏不再重复一遍。
+                    working -> "正在处理…"
                     else -> "地道回复"
                 },
                 color = if (error != null || screenFailed) Alert else TextMid,

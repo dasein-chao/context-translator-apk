@@ -45,9 +45,21 @@ object ScreenText {
         "相机", "表情", "贴纸", "礼物", "返回", "设置", "复制", "粘贴", "全选", "搜索", "关注",
         "发消息", "通话", "视频通话", "主页", "聊天", "消息", "今天", "昨天", "刚刚", "上午", "下午",
         "晚上", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日", "进入", "确定",
-        "关闭", "你", "我", "自己", "对方", "输入", "说点什么", "请输入", "请输入…", "请输入...",
+        "关闭", "我", "自己", "对方", "输入", "说点什么", "请输入", "请输入…", "请输入...",
         "message", "type a message", "type here", "say something"
     )
+
+    /**
+     * 聊天窗口顶部那几行：对方昵称、"最近在线: xx"、群名之类。
+     *
+     * 这些没有固定长相——昵称可以叫任何东西，"在线状态"各家写法还不一样，所以只能靠
+     * 位置认：它们在屏幕最上面，而且下面紧跟着的是消息区。
+     *
+     * 认法：把最上面那一小段（屏幕高度的 12%）当作标题区，里面的行不算消息。
+     * 12% 是按常见手机的状态栏+标题栏高度取的——这个数宁可大一点：漏掉一条真实消息
+     * 比多收一个昵称更糟，但多收的昵称会被后面的"取到我的消息为止"规则自然淘汰掉。
+     */
+    private const val HEADER_ZONE_RATIO = 0.12f
 
     /** 顶部那条一排的按钮（多个短词拼在一起），整行都不像消息。 */
     private val TOOLBAR_HINT = setOf(
@@ -64,9 +76,10 @@ object ScreenText {
     private val HAS_WORD = Regex("[A-Za-z\\u4e00-\\u9fff]")
     private val URL_ONLY = Regex("^https?://\\S+$")
     private val AGO = Regex(
-        "^(\\d+\\s*(秒|分钟|分|小时|天|周|个月|月|年前|前)|" +
+        // 中文："3分钟前" "19分钟前" "刚刚"；英文："19 minutes ago"
+        "(\\d+\\s*(秒|分钟|分|小时|天|周|个月|月|年)\\s*前|" +
             "\\d+\\s*(second|minute|min|hour|day|week|month|year)s?\\s+ago|" +
-            "刚刚|刚才|不久前)$",
+            "刚刚|刚才|不久前)",
         RegexOption.IGNORE_CASE
     )
 
@@ -78,10 +91,11 @@ object ScreenText {
      */
     fun isNoise(raw: String): Boolean {
         val t = raw.replace(Regex("\\s+"), " ").trim().trim('"').trim()
+        // 这两个是"谁说的"标记，单独留给 isMine 判断，不当噪音丢掉。
+        // 必须在长度判断之前——"我"和"你"都只有一个字。
+        if (t == "我" || t == "你" || t.equals("me", ignoreCase = true)) return false
         if (t.length < 2) return true
         val lower = t.lowercase()
-        // 这两个是"谁说的"标记，单独留给 isMine 判断，不当噪音丢掉。
-        if (t == "我" || t == "你" || lower == "me") return false
         if (lower in NOISE_EXACT) return true
         if (lower in TOOLBAR_HINT) return true
         if (HEADER_HINT.any { lower.startsWith(it) }) return true
@@ -131,23 +145,45 @@ object ScreenText {
     fun pickOpponentLines(
         lines: List<Line>,
         screenWidth: Int,
+        screenHeight: Int = 0,
         maxLines: Int = 12
     ): List<String> {
+        // 顶部标题区（对方昵称、"最近在线"那几行）不算消息。
+        val headerBottom = if (screenHeight > 0) (screenHeight * HEADER_ZONE_RATIO).toInt() else Int.MAX_VALUE
+
         // 先摊平成"这一行是什么、算不算噪音"，索引跟着走，后面去重要靠它。
         val items = ArrayList<Item>(lines.size)
         for (i in lines.indices) {
             val text = normalize(lines[i].text)
             if (text.isEmpty() || isNoise(text)) continue
+            if (lines[i].top in 0 until headerBottom) continue
             items.add(Item(text, lines[i], i))
         }
         if (items.isEmpty()) return emptyList()
 
-        // 从后往前找第一行"我说的"；那行本身不要，它往下的都是对方这一轮说的话。
+        // 找"我说的"消息在哪一段。
+        //
+        // 聊天窗口里最新的消息在最下面。如果我刚发过言，最新的那条就是我的——那要取的是
+        // 它**上面**对方连着说的那几句（这一轮对方说的话）。
+        //
+        // 如果最新的消息是对方说的（我还没回），那要取的就是从它往上的那一整段对方的话，
+        // 一直回溯到我上一条消息为止。
+        //
+        // 两种情况合起来就是：取对方这一轮说的全部话，边界是我上一条消息。
         val lastMineIdx = items.indexOfLast { isMine(it.line, screenWidth) }
-        val opponentPart = if (lastMineIdx >= 0) {
-            items.subList(lastMineIdx + 1, items.size)
-        } else {
-            items
+        val opponentPart: List<Item> = when {
+            // 最后一条是我的：取它上面紧挨着的那一段对方的话。
+            lastMineIdx >= 0 && lastMineIdx == items.size - 1 -> {
+                // 往回找，找不到我的消息之前的那段对方的话。
+                var i = lastMineIdx - 1
+                val start = i
+                while (i >= 0 && !isMine(items[i].line, screenWidth)) i--
+                items.subList(i + 1, start + 1)
+            }
+            // 最后一条是对方说的：从它往上，直到我上一条消息为止。
+            lastMineIdx >= 0 -> items.subList(lastMineIdx + 1, items.size)
+            // 整屏没有我的消息：全收。
+            else -> items
         }
 
         // 对方这部分的行里可能还混着我自己的（连续的对话里交替出现），逐条过滤。
@@ -158,19 +194,26 @@ object ScreenText {
         // 留着两份模型会以为对方说了两遍。用屏幕顺序上的相邻来判，而不是内容全等——
         // 对方隔了很久又说同一句，那是两句话，不该被合并。
         val result = ArrayList<String>()
-        var lastKeptIdx = -1
+        var prevIdx = -1          // 上一行处理到哪了（标签行也要推进，否则"相邻"会错位）
+        var lastKeptText: String? = null
         for (item in opponent) {
             // "我""你"这类标签只当边界用，不当成对方说的话送进模型。
-            if (isSpeakerLabel(item.text)) continue
-            if (lastKeptIdx >= 0 &&
-                item.originIndex == lastKeptIdx + 1 &&
-                result.isNotEmpty() &&
-                result.last() == item.text
+            // 但它算"屏幕上的上一行"，所以 prevIdx 照样要推进。
+            if (isSpeakerLabel(item.text)) {
+                prevIdx = item.originIndex
+                continue
+            }
+            if (prevIdx >= 0 &&
+                item.originIndex == prevIdx + 1 &&
+                lastKeptText != null &&
+                lastKeptText == item.text
             ) {
+                prevIdx = item.originIndex
                 continue
             }
             result.add(item.text)
-            lastKeptIdx = item.originIndex
+            lastKeptText = item.text
+            prevIdx = item.originIndex
         }
 
         // 太多就砍掉最旧的——最近说的才是当下的重点。

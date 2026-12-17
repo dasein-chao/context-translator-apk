@@ -14,14 +14,18 @@ import org.junit.Test
  */
 class ScreenTextTest {
 
-    /** 常见的手机屏幕宽度（像素）。左右分界用它的中点。 */
+    /** 常见的手机屏幕宽高（像素）。左右分界用宽度中点，标题区用高度。 */
     private val width = 1080
     private val mid = width / 2
+    private val height = 2400
 
-    private fun opponent(text: String, top: Int = 0, left: Int = 40) =
+    /** 消息区起点：顶部 12% 是标题栏。 */
+    private val bodyTop = 400
+
+    private fun opponent(text: String, top: Int = bodyTop, left: Int = 40) =
         ScreenText.Line(text, left, top, left + 500)
 
-    private fun mine(text: String, top: Int = 0, left: Int = 700) =
+    private fun mine(text: String, top: Int = bodyTop, left: Int = 700) =
         ScreenText.Line(text, left, top, left + 300)
 
     @Test
@@ -38,14 +42,17 @@ class ScreenTextTest {
 
     @Test
     fun `取到上一条我的消息为止`() {
+        // 场景：对方连着说了两句，我刚回过一条（我的在最下面）。
+        // 这一轮对方说的全部内容 = 我那条消息上面的两句。
         val lines = listOf(
-            opponent("很久以前的话", top = 0),
-            opponent("I was busy watching something last night", top = 100),
-            mine("想我设?", top = 200),
-            opponent("hahaha why would I miss you?", top = 300),
-            opponent("focus on your school first", top = 400)
+            opponent("很久以前的话", top = bodyTop),
+            opponent("I was busy watching something last night", top = bodyTop + 100),
+            mine("想我设?", top = bodyTop + 200),
+            opponent("hahaha why would I miss you?", top = bodyTop + 300),
+            opponent("focus on your school first", top = bodyTop + 400),
+            mine("你也不早点睡", top = bodyTop + 500)
         )
-        val picked = ScreenText.pickOpponentLines(lines, width)
+        val picked = ScreenText.pickOpponentLines(lines, width, height)
         assertEquals(
             listOf("hahaha why would I miss you?", "focus on your school first"),
             picked
@@ -53,40 +60,64 @@ class ScreenTextTest {
     }
 
     @Test
-    fun `对方连着发的消息全都收`() {
+    fun `我还没回话时取对方连着说的全部`() {
+        // 最新的消息是对方说的，我还没回——往上一直到我的上一条为止。
         val lines = listOf(
-            mine("在吗", top = 0),
-            opponent("第一条", top = 100),
-            opponent("第二条", top = 200),
-            opponent("第三条", top = 300)
+            mine("在吗", top = bodyTop),
+            opponent("第一条", top = bodyTop + 100),
+            opponent("第二条", top = bodyTop + 200),
+            opponent("第三条", top = bodyTop + 300)
         )
-        val picked = ScreenText.pickOpponentLines(lines, width)
+        val picked = ScreenText.pickOpponentLines(lines, width, height)
         assertEquals(listOf("第一条", "第二条", "第三条"), picked)
     }
 
     @Test
     fun `整屏没有我的消息就全收对方的话`() {
         val lines = listOf(
-            opponent("对方说了一堆", top = 0),
-            opponent("还没轮到我说话", top = 100)
+            opponent("对方说了一堆", top = bodyTop),
+            opponent("还没轮到我说话", top = bodyTop + 100)
         )
-        assertEquals(listOf("对方说了一堆", "还没轮到我说话"), ScreenText.pickOpponentLines(lines, width))
+        assertEquals(listOf("对方说了一堆", "还没轮到我说话"), ScreenText.pickOpponentLines(lines, width, height))
     }
 
     @Test
     fun `自己的话混在对方话中间要剔掉`() {
         val lines = listOf(
-            opponent("对方说的", top = 0),
-            mine("我回的", top = 100),
+            opponent("对方说的", top = bodyTop),
+            mine("我回的", top = bodyTop + 100),
             opponent("对方又说的", top = 200)
         )
-        assertEquals(listOf("对方又说的"), ScreenText.pickOpponentLines(lines, width))
+        assertEquals(listOf("对方又说的"), ScreenText.pickOpponentLines(lines, width, height))
+    }
+
+    @Test
+    fun `顶部的标题栏不算消息`() {
+        // 对方昵称和"最近在线"在屏幕最上面，它们不是对方说的话。
+        val lines = listOf(
+            ScreenText.Line("xuxuxi- Angela Ate", 40, 60, 500),
+            ScreenText.Line("最近在线: 19分钟前", 40, 120, 400),
+            opponent("I was busy watching something last night", top = bodyTop)
+        )
+        val picked = ScreenText.pickOpponentLines(lines, width, height)
+        assertEquals(listOf("I was busy watching something last night"), picked)
+    }
+
+    @Test
+    fun `真正在正文区的消息不受标题区影响`() {
+        val lines = listOf(
+            ScreenText.Line("xuxuxi- Angela Ate", 40, 60, 500),
+            opponent("hahaha why would I miss you?", top = bodyTop)
+        )
+        assertEquals(
+            listOf("hahaha why would I miss you?"),
+            ScreenText.pickOpponentLines(lines, width, height)
+        )
     }
 
     @Test
     fun `界面标题状态和时间戳不算消息`() {
         assertTrue(ScreenText.isNoise("最近在线: 19分钟前"))
-        assertTrue(ScreenText.isNoise("xuxuxi- Angela Ate"))
         assertTrue(ScreenText.isNoise("20:22"))
         assertTrue(ScreenText.isNoise("翻译"))
         assertTrue(ScreenText.isNoise("请输入..."))
@@ -106,22 +137,23 @@ class ScreenTextTest {
     @Test
     fun `标记本身不会当成对方的话送进模型`() {
         val lines = listOf(
-            opponent("你", top = 0, left = 40),      // 引用里的"你"标签
-            opponent("想我设?", top = 50, left = 40),
-            mine("hahaha", top = 100)
+            opponent("你", top = bodyTop, left = 40),      // 引用里的"你"标签
+            opponent("想我设?", top = bodyTop + 50, left = 40),
+            mine("hahaha", top = bodyTop + 100)
         )
-        val picked = ScreenText.pickOpponentLines(lines, width)
+        val picked = ScreenText.pickOpponentLines(lines, width, height)
         assertTrue(picked.none { it == "你" })
+        assertEquals(listOf("想我设?"), picked)
     }
 
     @Test
     fun `写着我的标签就是我的`() {
         val lines = listOf(
-            opponent("对方说的", top = 0, left = 40),
-            opponent("我", top = 100, left = 40),   // 标签在左边，但内容是"我"
-            opponent("对方又说的", top = 200, left = 40)
+            opponent("对方说的", top = bodyTop, left = 40),
+            opponent("我", top = bodyTop + 100, left = 40),   // 标签在左边，但内容是"我"
+            opponent("对方又说的", top = bodyTop + 200, left = 40)
         )
-        val picked = ScreenText.pickOpponentLines(lines, width)
+        val picked = ScreenText.pickOpponentLines(lines, width, height)
         assertEquals(listOf("对方又说的"), picked)
     }
 
@@ -143,18 +175,18 @@ class ScreenTextTest {
     fun `相邻重复的同一句只留一条`() {
         // 引用块和它引用的原消息在屏幕上挨着，内容一样。
         val lines = listOf(
-            opponent("同一句话", top = 0),
-            opponent("同一句话", top = 40),
-            opponent("另一句", top = 80)
+            opponent("同一句话", top = bodyTop),
+            opponent("同一句话", top = bodyTop + 40),
+            opponent("另一句", top = bodyTop + 80)
         )
-        val picked = ScreenText.pickOpponentLines(lines, width)
+        val picked = ScreenText.pickOpponentLines(lines, width, height)
         assertEquals(listOf("同一句话", "另一句"), picked)
     }
 
     @Test
     fun `条数太多时砍掉最旧的`() {
-        val lines = (0 until 20).map { opponent("第${it}条", top = it * 100) }
-        val picked = ScreenText.pickOpponentLines(lines, width, maxLines = 12)
+        val lines = (0 until 20).map { opponent("第${it}条", top = bodyTop + it * 100) }
+        val picked = ScreenText.pickOpponentLines(lines, width, height, maxLines = 12)
         assertEquals(12, picked.size)
         // 留下的是最近的。
         assertEquals("第8条", picked.first())
@@ -163,8 +195,8 @@ class ScreenTextTest {
 
     @Test
     fun `空屏幕返回空`() {
-        assertTrue(ScreenText.pickOpponentLines(emptyList(), width).isEmpty())
-        assertTrue(ScreenText.pickOpponentLines(listOf(opponent("翻译")), width).isEmpty())
+        assertTrue(ScreenText.pickOpponentLines(emptyList(), width, height).isEmpty())
+        assertTrue(ScreenText.pickOpponentLines(listOf(opponent("翻译")), width, height).isEmpty())
     }
 
     @Test

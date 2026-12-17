@@ -329,8 +329,10 @@ class FieldWatcherService : AccessibilityService() {
         // 按屏幕上的上下顺序排好：collect 是深度优先，顺序大致对，但横坐标和纵向位置
         // 混着时以 top 为准更稳。
         val ordered = raw.sortedBy { it.top }
-        val width = resources.displayMetrics.widthPixels
-        ScreenText.joinForModel(ScreenText.pickOpponentLines(ordered, width))
+        val dm = resources.displayMetrics
+        ScreenText.joinForModel(
+            ScreenText.pickOpponentLines(ordered, dm.widthPixels, dm.heightPixels)
+        )
     }.getOrDefault("")
 
     /** 当前前台应用窗口的根节点；是我们自己或找不到就返回 null（不瞎猜别的窗口）。 */
