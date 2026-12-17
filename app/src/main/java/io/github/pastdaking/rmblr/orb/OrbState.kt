@@ -185,6 +185,14 @@ class OrbPrefs(context: Context) {
         set(value) = prefs.edit().putBoolean("always_visible", value).apply()
 
     /**
+     * 游戏/视频场景也显示悬浮球：横屏画面（游戏、全屏视频）或系统标注为游戏的应用。
+     * 开箱即用，因为游戏里没有输入框也没有复制动作；不想看见就关掉。
+     */
+    var showInGame: Boolean
+        get() = prefs.getBoolean("show_in_game", true)
+        set(value) = prefs.edit().putBoolean("show_in_game", value).apply()
+
+    /**
      * How solid the orb is when it is sitting there doing nothing.
      *
      * 1f — solid — is the default, because that is what every existing install already

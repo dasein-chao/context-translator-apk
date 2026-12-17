@@ -17,6 +17,7 @@ import io.github.pastdaking.rmblr.ui.components.RmblrSheet
 import io.github.pastdaking.rmblr.ui.components.LanguageEntry
 import io.github.pastdaking.rmblr.data.SUGGESTED_LANGUAGES
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.SportsEsports
 import io.github.pastdaking.rmblr.ui.components.ValueRow
 import io.github.pastdaking.rmblr.ui.components.SheetOption
 import io.github.pastdaking.rmblr.ui.components.SheetOptions
@@ -174,6 +175,7 @@ fun HomeScreen(
     var showStyle by remember { mutableStateOf(false) }
     var showPasteTranslate by remember { mutableStateOf(false) }
     var alwaysOn by remember { mutableStateOf(orbPrefs.alwaysVisible) }
+    var gameOn by remember { mutableStateOf(orbPrefs.showInGame) }
     var orbSize by remember { mutableIntStateOf(orbPrefs.sizeDp) }
     var onLeft by remember { mutableStateOf(orbPrefs.onLeftEdge) }
     var bias by remember { mutableFloatStateOf(orbPrefs.verticalBias) }
@@ -341,6 +343,23 @@ fun HomeScreen(
                     Switch(
                         checked = alwaysOn,
                         onCheckedChange = { orbPrefs.alwaysVisible = it; alwaysOn = it },
+                        colors = homeSwitchColours()
+                    )
+                }
+            )
+
+            Hairline(Modifier.padding(vertical = Space.md))
+
+            // 游戏里没有输入框也没有复制动作，默认在横屏画面/游戏里把球放出来，
+            // 点球选「游戏 / 视频画面」即可截图翻译；不想看见可关。
+            SettingRow(
+                label = "游戏/视频里显示悬浮球",
+                supporting = "横屏游戏、视频画面自动出现；点球 → 选「游戏 / 视频画面」截图翻中文",
+                icon = Icons.Default.SportsEsports,
+                trailing = {
+                    Switch(
+                        checked = gameOn,
+                        onCheckedChange = { orbPrefs.showInGame = it; gameOn = it },
                         colors = homeSwitchColours()
                     )
                 }

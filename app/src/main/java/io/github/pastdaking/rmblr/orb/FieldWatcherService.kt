@@ -4,15 +4,20 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.Executor
+import kotlin.coroutines.resume
 
 /**
  * The only Android API that can answer "is the cursor in a text box right now" and
@@ -395,6 +400,72 @@ class FieldWatcherService : AccessibilityService() {
         if (node.isClickable && t.length <= 8) return false
         out.add(t)
         return true
+    }
+
+    /**
+     * 截当前屏幕（游戏/视频画面翻译用）。
+     *
+     * 走无障碍服务自带的 takeScreenshot（Android 11+）：不需要 MediaProjection 的授权弹窗，
+     * 也不额外申请权限——无障碍服务本身已有截屏能力（配置里 canTakeScreenshot="true"）。
+     * 仅把画面转成软件 Bitmap 返回给本机 OCR，不上传。
+     */
+    suspend fun captureScreen(): Result<Bitmap> = suspendCancellableCoroutine { cont ->
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            if (cont.isActive) cont.resume(
+                Result.failure(IllegalStateException("游戏画面翻译需要 Android 11 及以上；当前系统是 Android ${Build.VERSION.RELEASE}。"))
+            )
+            return@suspendCancellableCoroutine
+        }
+        val main = Handler(Looper.getMainLooper())
+        val executor = Executor { r -> main.post(r) }
+        runCatching {
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                executor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                        val bmp = runCatching {
+                            val hb = screenshot.hardwareBuffer
+                            val color = screenshot.colorSpace
+                            val wrapped = try {
+                                Bitmap.wrapHardwareBuffer(hb, color)
+                            } catch (e: Throwable) {
+                                null
+                            }
+                            val copy = try {
+                                wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+                            } finally {
+                                runCatching { wrapped?.recycle() }
+                                runCatching { hb.close() }
+                            }
+                            copy
+                        }.getOrNull()
+                        if (!cont.isActive) return
+                        if (bmp != null) cont.resume(Result.success(bmp))
+                        else cont.resume(Result.failure(IllegalStateException("截到屏了，但转成图片失败。再点一次试试。")))
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        if (!cont.isActive) return
+                        cont.resume(Result.failure(IllegalStateException(screenshotErrorText(errorCode))))
+                    }
+                }
+            )
+        }.onFailure { e ->
+            if (cont.isActive) cont.resume(
+                Result.failure(IllegalStateException("系统没接受截屏请求：${e.message ?: "未知原因"}"))
+            )
+        }
+    }
+
+    /** takeScreenshot 的失败码翻成人话，不甩数字。 */
+    private fun screenshotErrorText(code: Int): String = when (code) {
+        1 -> "截屏失败（系统内部错误），再点一次试试。"
+        2 -> "系统没给截屏能力：到 无障碍 → 语境翻译 先关再开一次，再回来点。"
+        3 -> "截屏太频繁，等一秒再点。"
+        4 -> "当前显示不支持截屏，再点一次试试。"
+        5 -> "这个画面禁止截屏（安全窗口 / DRM 保护），截不到。"
+        else -> "截屏被系统拒绝（错误码 $code）。有些游戏/视频禁止截屏，这种画面截不到。"
     }
 
     /** Whatever is already in the field, so an action can rewrite it rather than append. */

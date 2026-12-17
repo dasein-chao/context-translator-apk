@@ -711,6 +711,7 @@ private fun BubbleAction(label: String, onClick: () -> Unit) {
 fun TranslateChoiceSheet(
     onScreen: () -> Unit,
     onClipboard: () -> Unit,
+    onGame: () -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -766,6 +767,18 @@ fun TranslateChoiceSheet(
                 Text("剪贴板里的文字", color = TextHigh, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text("读你刚刚长按复制的那句对方消息（最准）", color = TextMid, fontSize = 12.sp)
             }
+            Box(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Raised)
+                    .clickable { onGame() }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text("游戏 / 视频画面", color = TextHigh, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("截屏认出画面里的英文并翻成中文，不用复制；图片只在本机识别，只把文字发给翻译模型", color = TextMid, fontSize = 12.sp)
+            }
             Box(modifier = Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Text(
@@ -778,6 +791,138 @@ fun TranslateChoiceSheet(
                         .clickable { onDismiss() }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 )
+            }
+        }
+    }
+}
+
+/**
+ * 游戏 / 视频画面翻译结果卡片。
+ *
+ * 流程：点球 → 选「游戏 / 视频画面」→ 自动截屏 → 本机 OCR → 翻译 → 这里逐行列出原文+中文。
+ * 卡片浮在画面上，点任一行把中文复制到剪贴板；画面变了点「重新截屏」。
+ * 空白处不关闭（和翻译气泡一致），只认「关闭」按钮，防止手滑丢掉结果。
+ */
+@Composable
+fun GameTranslationSheet(
+    working: Boolean,
+    stage: String,
+    error: String?,
+    lines: List<Translator.LinePair>,
+    notice: String?,
+    onCopyLine: (Int) -> Unit,
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxSize()
+            .background(Scrim.copy(alpha = 0.58f))
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = {}
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Surface)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {}
+                )
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "游戏画面翻译",
+                    color = TextHigh,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!working && (lines.isNotEmpty() || error != null)) {
+                    Text(
+                        text = "重新截屏",
+                        color = Accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onRetry() }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            Box(modifier = Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = when {
+                        working -> stage.ifBlank { "正在处理…" }
+                        lines.isNotEmpty() -> "认出 ${lines.size} 行 · 点一条复制中文 · 画面变了点「重新截屏」"
+                        error != null -> "这次没翻出来"
+                        else -> ""
+                    },
+                    color = if (working) Accent else TextMid,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (error != null) {
+                Box(modifier = Modifier.height(10.dp))
+                Text(error, color = Alert, fontSize = 13.sp)
+            }
+
+            if (lines.isNotEmpty()) {
+                Box(modifier = Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    lines.forEachIndexed { i, p ->
+                        if (i > 0) Box(modifier = Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Raised)
+                                .clickable { onCopyLine(i) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            if (p.src.isNotBlank()) {
+                                Text(p.src, color = TextMid, fontSize = 12.sp)
+                            }
+                            Text(
+                                text = p.zh.ifBlank { "翻译中…" },
+                                color = TextHigh,
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!working && notice != null) {
+                Box(modifier = Modifier.height(8.dp))
+                Text(notice, color = Good, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+
+            Box(modifier = Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                if (!working) {
+                    BubbleAction("重新截屏", onRetry)
+                }
+                Box(modifier = Modifier.weight(1f))
+                BubbleAction("关闭", onClose)
             }
         }
     }

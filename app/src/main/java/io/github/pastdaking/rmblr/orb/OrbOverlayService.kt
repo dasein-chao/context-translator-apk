@@ -9,7 +9,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -51,6 +53,7 @@ import io.github.pastdaking.rmblr.MainActivity
 import io.github.pastdaking.rmblr.R
 import io.github.pastdaking.rmblr.ai.CloudMemory
 import io.github.pastdaking.rmblr.ai.DictationController
+import io.github.pastdaking.rmblr.ai.GameText
 import io.github.pastdaking.rmblr.ai.Translator
 import io.github.pastdaking.rmblr.audio.AudioRecorderManager
 import io.github.pastdaking.rmblr.data.CleanupPreset
@@ -67,6 +70,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -171,6 +175,21 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     /** 这次气泡里的对方消息是从屏幕上读的（true）还是从剪贴板读的（false）。 */
     private var bubbleFromScreen by mutableStateOf(false)
     private var bubblePerson by mutableStateOf("")
+
+    // 游戏 / 视频画面翻译：截屏 → 本机 OCR → 翻译成中文，逐行浮在画面上。
+    private var gameOpen by mutableStateOf(false)
+    private var gameWorking by mutableStateOf(false)
+    private var gameStage by mutableStateOf("")
+    private var gameError by mutableStateOf<String?>(null)
+    private var gameNotice by mutableStateOf<String?>(null)
+    private var gameLines by mutableStateOf<List<Translator.LinePair>>(emptyList())
+    private var gameJob: Job? = null
+    /** 截屏那一下把整个悬浮层藏掉，否则截到的是自己的卡片而不是游戏画面。 */
+    @Volatile
+    private var capturing = false
+    /** 当前前台包是不是游戏（FLAG_IS_GAME），按包名缓存，不每帧查。 */
+    private var gamePkgChecked: String? = null
+    private var gamePkgIsGame = false
 
     /**
      * The clipboard's own change notification. This is the signal that puts the orb on
@@ -301,7 +320,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         // While the bubble is up its own buttons need the touches, so the gesture layer
         // stands down. It consumes everything the rest of the time, which is why the fan
         // is driven from here rather than from Compose clickables.
-        view.setOnTouchListener { _, event -> if (bubbleOpen || choiceOpen) false else onTouch(event) }
+        view.setOnTouchListener { _, event -> if (bubbleOpen || choiceOpen || gameOpen) false else onTouch(event) }
 
         rootView = view
         runCatching { windowManager?.addView(view, params) }
@@ -328,16 +347,18 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 // keyboard rule: holding the orb hides the keyboard, and issue #4 was
                 // that doing so yanked the orb out from under the gesture that opened
                 // the arc. You cannot pick a tone from a menu that vanishes.
-                val busy = OrbState.phase.value != OrbPhase.IDLE || menuOpen || bubbleOpen || choiceOpen
+                val busy = OrbState.phase.value != OrbPhase.IDLE || menuOpen || bubbleOpen || choiceOpen || gameOpen || gameWorking
 
-                // 球只在“正在跟人聊天（输入框聚焦/键盘在）”或“刚复制过东西”或“自己开了常驻”时出现。
+                // 球只在“正在跟人聊天（输入框聚焦/键盘在）”或“刚复制过东西”或“自己开了常驻”或“在游戏/视频里”时出现。
+                // 游戏/视频：横屏画面或 FLAG_IS_GAME 的应用，用同一个球点出「游戏画面翻译」。
                 // 不再因为开了翻译+无障碍就永久浮在屏幕上——那会在任何页面挡住内容、随手一碰就触发。
                 // "Keep it on screen" is an instruction, not a preference to be
                 // second-guessed, so it wins over the keyboard rule rather than being
                 // filtered by it.
-                val show = !promptOpen &&
+                val inGame = orbPrefs.showInGame && (isLandscapeNow() || isGameApp())
+                val show = !promptOpen && !capturing &&
                     (OrbState.shouldBeVisible(orbPrefs.requireKeyboard) ||
-                        busy || justCopied || orbPrefs.alwaysVisible) &&
+                        busy || justCopied || orbPrefs.alwaysVisible || inGame) &&
                     prefs.isFloatingAssistantEnabled()
 
                 translateMode = prefs.isTranslateEnabled() && show
@@ -619,7 +640,18 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             val amplitude by recorder.audioAmplitude.collectAsState()
             val density = resources.displayMetrics.density
 
-            if (bubbleOpen) {
+            if (gameOpen) {
+                GameTranslationSheet(
+                    working = gameWorking,
+                    stage = gameStage,
+                    error = gameError,
+                    lines = gameLines,
+                    notice = gameNotice,
+                    onCopyLine = { copyGameLine(it) },
+                    onRetry = { startGameTranslate() },
+                    onClose = { closeGame() }
+                )
+            } else if (bubbleOpen) {
                 TranslationBubble(
                     text = bubbleText,
                     replies = bubbleReplies,
@@ -651,6 +683,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 TranslateChoiceSheet(
                     onScreen = { chooseSource(true) },
                     onClipboard = { chooseSource(false) },
+                    onGame = { startGameTranslate() },
                     onDismiss = { cancelChoice() }
                 )
             } else if (menuOpen) {
@@ -693,7 +726,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     // ---------------------------------------------------------------- translation
 
     private fun openChoice() {
-        if (bubbleOpen || choiceOpen || menuOpen) return
+        if (bubbleOpen || choiceOpen || menuOpen || gameOpen) return
         choiceOpen = true
         expandWindow()
         haptic(12)
@@ -978,6 +1011,118 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 if (real >= 0) CloudMemory.removeDraft(ctx, prefs, real)
             }
         }
+    }
+
+    // ---------------------------------------------------------------- game / video screen translate
+
+    /** 横屏画面（游戏、全屏视频）也算“游戏/视频场景”，不需要额外配置。 */
+    private fun isLandscapeNow(): Boolean =
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** 当前前台应用声明了 FLAG_IS_GAME（Play/应用商店标注为游戏）。 */
+    private fun isGameApp(): Boolean {
+        val pkg = OrbState.currentPackage.value ?: return false
+        if (pkg == packageName) return false
+        if (pkg != gamePkgChecked) {
+            gamePkgChecked = pkg
+            gamePkgIsGame = runCatching {
+                val info = packageManager.getApplicationInfo(pkg, 0)
+                (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+            }.getOrDefault(false)
+        }
+        return gamePkgIsGame
+    }
+
+    /**
+     * 游戏 / 视频画面翻译：截屏 → 本机 OCR → 把识别出的英文行交给模型翻成中文 → 浮层列出来。
+     * 点一次走完全程，不需要复制文字；截图只在内存里存在，识别完立刻回收。
+     */
+    private fun startGameTranslate() {
+        if (gameWorking) return
+        gameJob?.cancel()
+        gameJob = null
+        choiceOpen = false
+        gameOpen = true
+        gameWorking = true
+        gameError = null
+        gameNotice = null
+        gameLines = emptyList()
+        gameStage = "正在截屏…"
+        haptic(14)
+
+        val watcher = FieldWatcherService.instance
+        if (watcher == null) {
+            gameWorking = false
+            gameError = "无障碍服务没开：到 设置 → 无障碍 → 已下载的应用 →「语境翻译」打开，再回来点「重新截屏」。"
+            expandWindow()
+            return
+        }
+
+        // 先把悬浮层整层藏掉，截到的是游戏画面而不是上面这张卡片。
+        capturing = true
+        runCatching { rootView?.visibility = View.GONE }
+        expandWindow()
+
+        gameJob = scope.launch {
+            delay(320)
+            val shot = withTimeoutOrNull(12_000L) { watcher.captureScreen() }
+                ?: Result.failure(IllegalStateException("截屏没回应（等了 12 秒），再点「重新截屏」试试。"))
+            capturing = false
+            runCatching { rootView?.visibility = View.VISIBLE }
+            if (shot.isFailure) {
+                gameWorking = false
+                gameError = shot.exceptionOrNull()?.message ?: "截屏失败，再点一次「重新截屏」。"
+                return@launch
+            }
+            val bitmap = shot.getOrThrow()
+            gameStage = "正在认画面里的文字…"
+            val ocr = ScreenOcr.readLines(bitmap)
+            runCatching { bitmap.recycle() }
+            val cleaned = GameText.clean(ocr.getOrElse { emptyList() })
+            if (cleaned.isEmpty()) {
+                gameWorking = false
+                gameError = if (ocr.isFailure) {
+                    "文字识别出错：${ocr.exceptionOrNull()?.message ?: "再点一次「重新截屏」"}"
+                } else {
+                    "画面里没认出英文。等字幕/提示出来再点「重新截屏」；画面太暗或字太小也会认不出。"
+                }
+                return@launch
+            }
+            // 先把原文摆出来，翻译回来再补中文，不用干等。
+            gameLines = cleaned.map { Translator.LinePair(it, "") }
+            gameStage = "认出 ${cleaned.size} 行，正在翻成中文…"
+            val result = withContext(Dispatchers.IO) { Translator.translateGameLines(cleaned, prefs) }
+            result.onSuccess { list ->
+                gameLines = list
+                gameError = null
+            }.onFailure { e ->
+                gameError = "文字认出来了，但翻译没成功：${e.message ?: "再点一次「重新截屏」。"}"
+            }
+            gameWorking = false
+        }
+    }
+
+    /** 点画面翻译结果里的某一行：复制中文译文。 */
+    private fun copyGameLine(index: Int) {
+        val p = gameLines.getOrNull(index) ?: return
+        val text = p.zh.ifBlank { p.src }
+        if (text.isBlank()) return
+        runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("RMBLR game", text)) }
+        haptic(16)
+        gameNotice = "已复制：${text.take(30)}"
+    }
+
+    private fun closeGame() {
+        gameJob?.cancel()
+        gameJob = null
+        capturing = false
+        gameOpen = false
+        gameWorking = false
+        gameError = null
+        gameNotice = null
+        gameStage = ""
+        gameLines = emptyList()
+        collapseWindow()
     }
 
     private fun readClipboardWithFocus(then: (String?) -> Unit) {

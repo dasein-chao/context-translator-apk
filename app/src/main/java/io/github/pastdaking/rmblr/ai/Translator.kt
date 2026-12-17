@@ -25,6 +25,52 @@ object Translator {
     /** 对方消息里一个值得学的词/短语。 */
     data class Gloss(val phrase: String, val meaning: String, val note: String)
 
+    /** 游戏/视频画面翻译的一行：屏幕原文 + 中文译文。 */
+    data class LinePair(val src: String, val zh: String)
+
+    private val gamePrompt = """你是游戏/视频画面翻译助手。用户会给你从屏幕画面里 OCR 识别出来的逐行文字（可能有断行、错字、全大写 HUD、菜单项、任务提示、字幕）。
+把每一行翻成简体中文：
+1. 按国内玩家的习惯译：技能、装备、任务、系统提示用常见译名；人名/地名/游戏名等专有名词可保留英文原词，必要时中文后面加原文括号。
+2. 译文简洁，适合直接压在画面上读；不要解释，不要加引号或"翻译："前缀。
+3. 已经是中文的行原样返回；只有数字/符号/无意义的行直接丢掉。
+4. 同一句被 OCR 拆成多行时按原顺序逐行翻译，不要合并、不要漏行、不要改顺序。
+只输出 JSON，不要任何额外文字：
+{"lines":[{"src":"原文照抄","zh":"简体中文译文"}]}
+lines 的数量和顺序与输入的行一一对应。"""
+
+    /**
+     * 游戏/视频画面文字批量翻译：一次请求把所有 OCR 行翻成中文，返回 原文+译文 列表。
+     * 只发文字，不发截图；图片识别在本机 OCR 完成。
+     */
+    suspend fun translateGameLines(lines: List<String>, prefs: PreferencesManager): Result<List<LinePair>> {
+        val cleaned = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return Result.failure(IllegalStateException("画面里没有需要翻译的英文。"))
+        val userText = GameText.requestText(cleaned)
+        val raw: Result<String> = if (prefs.getTextProvider() == TextProvider.GEMINI) {
+            GeminiApiClient.postProcessText(
+                inputText = userText,
+                apiKey = prefs.getEffectiveApiKey(),
+                preset = CleanupPreset.CUSTOM,
+                customPrompt = gamePrompt
+            )
+        } else {
+            OpenAiCompatibleClient.complete(
+                baseUrl = prefs.getTextBaseUrl(),
+                apiKey = prefs.getTextApiKey(),
+                model = prefs.getTextModel(),
+                systemPrompt = gamePrompt,
+                userText = userText
+            )
+        }
+        return raw.mapCatching { text ->
+            val pairs = GameText.parse(text, cleaned)
+            if (pairs.isEmpty()) {
+                throw IllegalStateException("翻译结果格式没看懂，再点「重新截屏」试一次。")
+            }
+            pairs
+        }
+    }
+
     /** 一次翻译的结果：翻译 + 逐词解读 + 潜台词 + 候选 + 整段文本。 */
     data class ReplySet(
         val replies: List<Reply>,

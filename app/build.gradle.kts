@@ -118,6 +118,8 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // 游戏/视频画面翻译：本机离线 OCR（拉丁字母模型，随 APK 打包，不走 Google Play 服务）
+  implementation("com.google.mlkit:text-recognition:16.0.1")
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
