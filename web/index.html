@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>语境翻译 · 地道聊天助手</title>
+<title>看哪翻哪 · 地道聊天助手</title>
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
@@ -141,7 +141,7 @@
   <header>
     <div class="brand">
       <div class="logo">译</div>
-      <div><h1>语境翻译</h1><p>地道聊天助手 · 懂上下文和分寸</p></div>
+      <div><h1>看哪翻哪</h1><p>地道聊天助手 · 懂上下文和分寸</p></div>
     </div>
     <button class="icon-btn" id="settingsBtn" title="设置与语料库">⚙</button>
   </header>
@@ -1303,7 +1303,7 @@
       var blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
-      a.href = url; a.download = '语境翻译-记忆备份-' + new Date().toISOString().slice(0,10) + '.json';
+      a.href = url; a.download = '看哪翻哪-记忆备份-' + new Date().toISOString().slice(0,10) + '.json';
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       URL.revokeObjectURL(url);
     };
