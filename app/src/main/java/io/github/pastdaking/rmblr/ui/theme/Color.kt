@@ -59,45 +59,45 @@ data class DynamicPalette(
 val Ink: Color get() = when {
     Skin.amoled -> Color(0xFF000000)
     Skin.dynamic != null -> Skin.dynamic!!.ink
-    Skin.dark -> Color(0xFF0A0B0D)
+    Skin.dark -> Color(0xFF0E0E10)
     else -> Color(0xFFF7F8FA)
 }
 val Surface: Color get() = when {
     Skin.amoled -> Color(0xFF0B0B0D)
     Skin.dynamic != null -> Skin.dynamic!!.surface
-    Skin.dark -> Color(0xFF15171B)
+    Skin.dark -> Color(0xFF191A1D)
     else -> Color(0xFFFFFFFF)
 }
 val Raised: Color get() = when {
     Skin.amoled -> Color(0xFF16171A)
     Skin.dynamic != null -> Skin.dynamic!!.raised
-    Skin.dark -> Color(0xFF1E2127)
+    Skin.dark -> Color(0xFF232428)
     else -> Color(0xFFECEEF2)
 }
 val Line: Color get() = when {
     Skin.amoled -> Color(0xFF262A31)
     Skin.dynamic != null -> Skin.dynamic!!.line
-    Skin.dark -> Color(0xFF2B2F37)
+    Skin.dark -> Color(0xFF34363C)
     else -> Color(0xFFDCE0E6)
 }
 
 // Text
 val TextHigh: Color get() = Skin.dynamic?.textHigh
-    ?: if (Skin.dark) Color(0xFFEDEFF3) else Color(0xFF14161A)
+    ?: if (Skin.dark) Color(0xFFF2F2F2) else Color(0xFF141416)
 val TextMid: Color get() = Skin.dynamic?.textMid
-    ?: if (Skin.dark) Color(0xFF9AA1AD) else Color(0xFF5C6472)
+    ?: if (Skin.dark) Color(0xFFA9ADB4) else Color(0xFF55585F)
 val TextLow: Color get() = Skin.dynamic?.textLow
-    ?: if (Skin.dark) Color(0xFF666D7A) else Color(0xFF8B93A1)
+    ?: if (Skin.dark) Color(0xFF6B7079) else Color(0xFF8A8E96)
 
 // Signals. The accent darkens slightly on light so it still passes against white.
 // The accent follows the wallpaper even in OLED black, which is the nicest of the two
 // together: a true black backdrop carrying your own colour.
 val Accent: Color get() = Skin.dynamic?.accent
-    ?: if (Skin.dark) Color(0xFF7C6CFF) else Color(0xFF5A46F0)
+    ?: if (Skin.dark) Color(0xFFFFC400) else Color(0xFFD99A00)
 val AccentWash: Color get() = Skin.dynamic?.accentWash
-    ?: if (Skin.dark) Color(0xFF23204A) else Color(0xFFE7E4FF)
-val Alert: Color get() = if (Skin.dark) Color(0xFFE05561) else Color(0xFFD03A48)
-val Good: Color get() = if (Skin.dark) Color(0xFF4FBF87) else Color(0xFF2E9B67)
+    ?: if (Skin.dark) Color(0xFF33290A) else Color(0xFFFFF1C7)
+val Alert: Color get() = if (Skin.dark) Color(0xFFE5484D) else Color(0xFFC9343B)
+val Good: Color get() = if (Skin.dark) Color(0xFF3ECF8E) else Color(0xFF1F8F5F)
 
 /**
  * The wash behind the orb's arc and the translation bubble.
@@ -108,10 +108,10 @@ val Good: Color get() = if (Skin.dark) Color(0xFF4FBF87) else Color(0xFF2E9B67)
  * exact opposite of what a scrim is for. It is also deliberately gentler than it was:
  * enough to push the page back, not enough to hide it.
  */
-val Scrim: Color get() = Color(0xFF07080A)
+val Scrim: Color get() = Color(0xFF050506)
 
 /** Text and glyphs drawn ON the accent. Always light: the accent stays dark enough. */
-val OnAccent: Color get() = Skin.dynamic?.onAccent ?: Color(0xFFFFFFFF)
+val OnAccent: Color get() = Skin.dynamic?.onAccent ?: Color(0xFF0E0E10)
 
 // ---------------------------------------------------------------------------
 // Older names, kept so nothing has to be renamed to keep compiling.

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
@@ -138,7 +138,7 @@ fun FeedbackSettings(
                 .fillMaxWidth()
                 .heightIn(min = 160.dp)
                 .testTag("feedback_body"),
-            shape = RoundedCornerShape(Radius.control),
+            shape = CutCornerShape(Radius.control),
             textStyle = MaterialTheme.typography.bodyMedium,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Accent,
@@ -244,7 +244,7 @@ private fun KindRow(kind: FeedbackKind, selected: Boolean, onClick: () -> Unit) 
         modifier = Modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(Radius.panel))
+            .clip(CutCornerShape(Radius.panel))
             .background(if (selected) AccentWash else Surface)
             .padding(Space.lg)
     ) {

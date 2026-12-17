@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -144,7 +144,7 @@ private fun IntentEditor(
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
             maxLines = 3,
-            shape = RoundedCornerShape(12.dp)
+            shape = CutCornerShape(12.dp)
         )
 
         Text("② 补充上下文（对方前面说了什么 / 背景，可选）", color = TextHigh, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -155,7 +155,7 @@ private fun IntentEditor(
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
             maxLines = 3,
-            shape = RoundedCornerShape(12.dp)
+            shape = CutCornerShape(12.dp)
         )
 
         Text("③ 我写的英文草稿（可选，会让 AI 先纠错再润色）", color = TextHigh, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -166,7 +166,7 @@ private fun IntentEditor(
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
             maxLines = 3,
-            shape = RoundedCornerShape(12.dp)
+            shape = CutCornerShape(12.dp)
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {

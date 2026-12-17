@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -170,7 +170,7 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.control))
+                    .clip(CutCornerShape(Radius.control))
                     .clickable { openGroup = null }
                     .padding(vertical = Space.sm)
             ) {
@@ -206,7 +206,7 @@ private fun GroupRow(group: SettingsGroup, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(Radius.panel))
+            .clip(CutCornerShape(Radius.panel))
             .background(Surface)
             .padding(Space.lg)
     ) {
@@ -408,7 +408,7 @@ private fun ModelSheet(
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier
                         .pressable(onClick = { viewing = p })
-                        .clip(RoundedCornerShape(Radius.pill))
+                        .clip(CutCornerShape(Radius.pill))
                         .background(if (on) Accent else Raised)
                         .padding(horizontal = Space.lg, vertical = Space.md)
                 )
@@ -428,7 +428,7 @@ private fun ModelSheet(
                 value = baseInput,
                 onValueChange = { baseInput = it; prefsManager.setProviderBaseUrl(viewing, it) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Radius.control),
+                shape = CutCornerShape(Radius.control),
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium,
                 colors = fieldColors(),
@@ -446,7 +446,7 @@ private fun ModelSheet(
                 value = modelInput,
                 onValueChange = { modelInput = it; onEditableModelChange(viewing, it) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Radius.control),
+                shape = CutCornerShape(Radius.control),
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium,
                 colors = fieldColors(),
@@ -491,7 +491,7 @@ private fun ProviderKeyField(
         onValueChange = { input = it; prefsManager.setProviderKey(provider, it) },
         visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
         modifier = Modifier.fillMaxWidth().testTag("api_key_input"),
-        shape = RoundedCornerShape(Radius.control),
+        shape = CutCornerShape(Radius.control),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = fieldColors(),
@@ -515,7 +515,7 @@ private fun ProviderKeyField(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(RoundedCornerShape(Radius.pill))
+                .clip(CutCornerShape(Radius.pill))
                 .background(Raised)
                 .clickable(enabled = !testing) {
                     testing = true
@@ -654,7 +654,7 @@ private fun BackupSettings(prefsManager: PreferencesManager) {
             placeholder = { Text("仓库名，格式 owner/repo（留空默认用 dasein-chao/context-translator-data）", color = TextLow, style = MaterialTheme.typography.bodyMedium) },
             modifier = Modifier.fillMaxWidth().testTag("gh_repo_input"),
             singleLine = true,
-            shape = RoundedCornerShape(Radius.control),
+            shape = CutCornerShape(Radius.control),
             textStyle = MaterialTheme.typography.bodyMedium,
             colors = fieldColors()
         )
@@ -666,7 +666,7 @@ private fun BackupSettings(prefsManager: PreferencesManager) {
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth().testTag("gh_token_input"),
             singleLine = true,
-            shape = RoundedCornerShape(Radius.control),
+            shape = CutCornerShape(Radius.control),
             textStyle = MaterialTheme.typography.bodyMedium,
             colors = fieldColors()
         )
@@ -693,14 +693,14 @@ private fun ChoiceRow(
         modifier = Modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(Radius.panel))
+            .clip(CutCornerShape(Radius.panel))
             .background(if (selected) AccentWash else Surface)
             .padding(Space.lg)
     ) {
         Column(
             modifier = Modifier
                 .size(20.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(CutCornerShape(6.dp))
                 .background(if (selected) Accent else Raised),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -737,7 +737,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
         style = MaterialTheme.typography.labelLarge,
         modifier = Modifier
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(CutCornerShape(Radius.pill))
             .background(if (selected) Accent else Raised)
             .padding(horizontal = Space.lg, vertical = Space.md)
     )

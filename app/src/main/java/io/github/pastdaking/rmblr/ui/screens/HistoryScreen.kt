@@ -36,7 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -321,7 +321,7 @@ fun HistoryScreen(
                                             color = Accent,
                                             style = MaterialTheme.typography.labelSmall,
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(CutCornerShape(6.dp))
                                                 .background(AccentWash)
                                                 .padding(horizontal = Space.sm, vertical = 2.dp)
                                         )
@@ -406,7 +406,7 @@ private fun SegmentTab(label: String, count: Int, selected: Boolean, onClick: ()
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(CutCornerShape(Radius.pill))
             .background(if (selected) Accent else Surface)
             .padding(horizontal = Space.lg, vertical = Space.md)
     ) {
@@ -437,7 +437,7 @@ private fun SnippetField(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (height != null) Modifier.height(height) else Modifier),
-        shape = RoundedCornerShape(Radius.control),
+        shape = CutCornerShape(Radius.control),
         singleLine = height == null,
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
@@ -597,7 +597,7 @@ private fun DictionaryTab(
                             color = Accent,
                             style = MaterialTheme.typography.labelLarge,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(Radius.pill))
+                                .clip(CutCornerShape(Radius.pill))
                                 .background(AccentWash)
                                 .clickable { onAddSuggestion(candidate) }
                                 .padding(horizontal = Space.md, vertical = Space.sm)

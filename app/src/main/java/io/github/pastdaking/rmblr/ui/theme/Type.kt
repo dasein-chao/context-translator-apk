@@ -21,26 +21,26 @@ val Typography =
     displaySmall =
       TextStyle(
         fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Bold,
-        fontSize = 40.sp,
-        lineHeight = 44.sp,
-        letterSpacing = (-1.4).sp,
+        fontWeight = FontWeight.Black,
+        fontSize = 30.sp,
+        lineHeight = 35.sp,
+        letterSpacing = 1.2.sp,
       ),
     headlineMedium =
       TextStyle(
         fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Bold,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-1.0).sp,
+        fontWeight = FontWeight.Black,
+        fontSize = 27.sp,
+        lineHeight = 33.sp,
+        letterSpacing = 1.0.sp,
       ),
     titleLarge =
       TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Bold,
-        fontSize = 23.sp,
-        lineHeight = 29.sp,
-        letterSpacing = (-0.5).sp,
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
+        letterSpacing = 0.6.sp,
       ),
     titleMedium =
       TextStyle(
@@ -77,18 +77,18 @@ val Typography =
     labelLarge =
       TextStyle(
         fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 15.sp,
         lineHeight = 19.sp,
-        letterSpacing = 0.sp,
+        letterSpacing = 1.0.sp,
       ),
     labelMedium =
       TextStyle(
         fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.6.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 2.0.sp,
       ),
     labelSmall =
       TextStyle(

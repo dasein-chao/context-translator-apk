@@ -28,7 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Mic
@@ -133,7 +133,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     Box(
                         modifier = Modifier
                             .size(width = if (index == pager.currentPage) 20.dp else 7.dp, height = 7.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(CutCornerShape(4.dp))
                             .background(if (index == pager.currentPage) Accent else Line)
                     )
                 }
@@ -223,9 +223,9 @@ private fun OrbArt() {
                 modifier = Modifier
                     .width(180.dp)
                     .height(48.dp)
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(CutCornerShape(24.dp))
                     .background(Surface)
-                    .border(1.dp, Line, RoundedCornerShape(24.dp))
+                    .border(1.dp, Line, CutCornerShape(24.dp))
                     .padding(horizontal = Space.lg)
             ) {
                 Box(modifier = Modifier.size(width = 2.dp, height = 20.dp).background(Accent))
@@ -280,9 +280,9 @@ private fun GestureArt(cycling: Boolean = false) {
                     )
                     .width(chipWidth)
                     .height(chipHeight)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(CutCornerShape(16.dp))
                     .background(if (index == 2) Accent else Surface)
-                    .border(1.dp, if (index == 2) Accent else Line, RoundedCornerShape(16.dp))
+                    .border(1.dp, if (index == 2) Accent else Line, CutCornerShape(16.dp))
             ) {
                 Crossfade(targetState = label, label = "arc_chip") { shown ->
                     Text(
@@ -364,9 +364,9 @@ private fun SpeakItWritesArt() {
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(CutCornerShape(14.dp))
                     .background(Surface)
-                    .border(1.dp, Line, RoundedCornerShape(14.dp))
+                    .border(1.dp, Line, CutCornerShape(14.dp))
                     .padding(horizontal = Space.xl, vertical = Space.md)
             )
         }
@@ -416,9 +416,9 @@ private fun LanguageChip(label: String, tint: androidx.compose.ui.graphics.Color
         color = tint,
         style = MaterialTheme.typography.labelLarge,
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CutCornerShape(12.dp))
             .background(fill)
-            .border(1.dp, if (fill == Surface) Line else fill, RoundedCornerShape(12.dp))
+            .border(1.dp, if (fill == Surface) Line else fill, CutCornerShape(12.dp))
             .padding(horizontal = Space.lg, vertical = Space.sm)
     )
 }
@@ -429,9 +429,9 @@ private fun ProfileRow(app: String, tone: String, tint: androidx.compose.ui.grap
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .width(260.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CutCornerShape(14.dp))
             .background(Surface)
-            .border(1.dp, Line, RoundedCornerShape(14.dp))
+            .border(1.dp, Line, CutCornerShape(14.dp))
             .padding(Space.lg)
     ) {
         Text(app, color = TextHigh, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -440,7 +440,7 @@ private fun ProfileRow(app: String, tone: String, tint: androidx.compose.ui.grap
             color = tint,
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(CutCornerShape(8.dp))
                 .background(AccentWash)
                 .padding(horizontal = Space.sm, vertical = 4.dp)
         )
@@ -510,9 +510,9 @@ private fun PermissionCard(title: String, body: String, granted: Boolean, onOpen
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CutCornerShape(14.dp))
             .background(Surface)
-            .border(1.dp, Line, RoundedCornerShape(14.dp))
+            .border(1.dp, Line, CutCornerShape(14.dp))
             .clickable(enabled = !granted) { onOpen() }
             .padding(Space.lg)
     ) {
@@ -577,9 +577,9 @@ private fun ApiKeyPage() {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(CutCornerShape(14.dp))
                 .background(Surface)
-                .border(1.dp, Line, RoundedCornerShape(14.dp))
+                .border(1.dp, Line, CutCornerShape(14.dp))
                 .padding(Space.lg)
         ) {
             Text("Gemini Key 去哪里领", color = TextHigh, style = MaterialTheme.typography.titleMedium)
@@ -613,7 +613,7 @@ private fun ApiKeyPage() {
                 saved = key.isNotBlank()
             },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
+            shape = CutCornerShape(10.dp),
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium,
             colors = OutlinedTextFieldDefaults.colors(

@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -126,7 +126,7 @@ private fun AppIcon(icon: ImageBitmap?, modifier: Modifier = Modifier) {
         Box(
             modifier = modifier
                 .size(26.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(CutCornerShape(6.dp))
                 .background(Raised)
         )
     }
@@ -183,7 +183,7 @@ fun ProfilesScreen(modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(CutCornerShape(12.dp))
                     .background(if (adding) Accent else Raised)
                     .clickable { adding = !adding }
             ) {
@@ -209,7 +209,7 @@ fun ProfilesScreen(modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.control))
+                        .clip(CutCornerShape(Radius.control))
                         .clickable { adding = false; addingProfile = true; addingTone = false }
                         .padding(Space.md)
                 ) {
@@ -223,7 +223,7 @@ fun ProfilesScreen(modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.control))
+                        .clip(CutCornerShape(Radius.control))
                         .clickable { adding = false; addingTone = true; addingProfile = false }
                         .padding(Space.md)
                 ) {
@@ -326,7 +326,7 @@ private fun PlainField(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (height != null) Modifier.height(height) else Modifier),
-        shape = RoundedCornerShape(Radius.control),
+        shape = CutCornerShape(Radius.control),
         singleLine = height == null,
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
@@ -501,7 +501,7 @@ private fun SlotRow(position: String, toneLabel: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.control))
+            .clip(CutCornerShape(Radius.control))
             .clickable { onClick() }
             .padding(vertical = Space.sm)
     ) {
@@ -523,7 +523,7 @@ private fun TonePicker(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.control))
+                    .clip(CutCornerShape(Radius.control))
                     .clickable { onPick(tone) }
                     .padding(Space.md)
             ) {
@@ -551,7 +551,7 @@ private fun AppPicker(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.control))
+                        .clip(CutCornerShape(Radius.control))
                         .clickable { onToggle(app.packageName) }
                         .padding(Space.md)
                 ) {
@@ -559,7 +559,7 @@ private fun AppPicker(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(20.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(CutCornerShape(6.dp))
                             .background(if (selected) Accent else Raised)
                     ) {
                         if (selected) {
@@ -603,7 +603,7 @@ private fun Sheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.panel))
+            .clip(CutCornerShape(Radius.panel))
             .background(AccentWash)
             .padding(Space.lg)
     ) {

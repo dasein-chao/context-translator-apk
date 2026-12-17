@@ -27,7 +27,7 @@ import io.github.pastdaking.rmblr.ui.theme.OnAccent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -612,7 +612,7 @@ fun HomeScreen(
                 value = toTranslate,
                 onValueChange = { toTranslate = it },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Radius.control),
+                shape = CutCornerShape(Radius.control),
                 textStyle = MaterialTheme.typography.bodyMedium,
                 colors = homeFieldColours(),
                 placeholder = {
@@ -863,7 +863,7 @@ private fun SideChoice(label: String, active: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(CutCornerShape(Radius.pill))
             .background(if (active) Accent else Raised)
             .padding(horizontal = Space.lg, vertical = Space.sm)
     ) {

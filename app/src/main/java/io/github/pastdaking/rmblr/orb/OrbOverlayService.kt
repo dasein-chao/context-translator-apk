@@ -13,6 +13,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -182,7 +183,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private var gameStage by mutableStateOf("")
     private var gameError by mutableStateOf<String?>(null)
     private var gameNotice by mutableStateOf<String?>(null)
-    private var gameLines by mutableStateOf<List<Translator.LinePair>>(emptyList())
+    private var gameItems by mutableStateOf<List<GameItem>>(emptyList())
     private var gameJob: Job? = null
     /** 截屏那一下把整个悬浮层藏掉，否则截到的是自己的卡片而不是游戏画面。 */
     @Volatile
@@ -641,13 +642,16 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             val density = resources.displayMetrics.density
 
             if (gameOpen) {
-                GameTranslationSheet(
+                GameOverlay(
                     working = gameWorking,
                     stage = gameStage,
                     error = gameError,
-                    lines = gameLines,
+                    items = gameItems,
                     notice = gameNotice,
-                    onCopyLine = { copyGameLine(it) },
+                    density = density,
+                    screenW = screenWidth(),
+                    screenH = screenHeight(),
+                    onCopyItem = { copyGameLine(it) },
                     onRetry = { startGameTranslate() },
                     onClose = { closeGame() }
                 )
@@ -1046,7 +1050,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         gameWorking = true
         gameError = null
         gameNotice = null
-        gameLines = emptyList()
+        gameItems = emptyList()
         gameStage = "正在截屏…"
         haptic(14)
 
@@ -1078,7 +1082,8 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             gameStage = "正在认画面里的文字…"
             val ocr = ScreenOcr.readLines(bitmap)
             runCatching { bitmap.recycle() }
-            val cleaned = GameText.clean(ocr.getOrElse { emptyList() })
+            val ocrLines = ocr.getOrElse { emptyList() }
+            val cleaned = GameText.clean(ocrLines.map { it.text })
             if (cleaned.isEmpty()) {
                 gameWorking = false
                 gameError = if (ocr.isFailure) {
@@ -1088,23 +1093,39 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 }
                 return@launch
             }
-            // 先把原文摆出来，翻译回来再补中文，不用干等。
-            gameLines = cleaned.map { Translator.LinePair(it, "") }
+            // 每行原文对应它在屏幕上的像素框：译文直接盖回原位。
+            val boxByKey = HashMap<String, Rect>()
+            for (l in ocrLines) {
+                val k = ocrKey(l.text)
+                if (k.isNotEmpty() && !boxByKey.containsKey(k) && l.rect.width() > 0 && l.rect.height() > 0) {
+                    boxByKey[k] = l.rect
+                }
+            }
+            val fallbackBoxes: List<Rect?> = cleaned.map { boxByKey[ocrKey(it)] }
+            // 先把原文标签摆到原位，翻译回来再就地换成中文，不用干等。
+            gameItems = cleaned.mapIndexed { i, src -> GameItem(src, src, fallbackBoxes.getOrNull(i)) }
             gameStage = "认出 ${cleaned.size} 行，正在翻成中文…"
             val result = withContext(Dispatchers.IO) { Translator.translateGameLines(cleaned, prefs) }
             result.onSuccess { list ->
-                gameLines = list
+                gameItems = list.mapIndexed { i, pr ->
+                    val box = boxByKey[ocrKey(pr.src)] ?: fallbackBoxes.getOrNull(i)
+                    GameItem(pr.src, pr.zh, box)
+                }
                 gameError = null
             }.onFailure { e ->
+                gameItems = emptyList()
                 gameError = "文字认出来了，但翻译没成功：${e.message ?: "再点一次「重新截屏」。"}"
             }
             gameWorking = false
         }
     }
 
-    /** 点画面翻译结果里的某一行：复制中文译文。 */
+    /** OCR 行与模型回传原文对齐用的归一化 key。 */
+    private fun ocrKey(s: String): String = s.replace(Regex("\\s+"), " ").trim().lowercase()
+
+    /** 点画面上的某条译文标签：复制中文译文。 */
     private fun copyGameLine(index: Int) {
-        val p = gameLines.getOrNull(index) ?: return
+        val p = gameItems.getOrNull(index) ?: return
         val text = p.zh.ifBlank { p.src }
         if (text.isBlank()) return
         runCatching { clipboard?.setPrimaryClip(ClipData.newPlainText("RMBLR game", text)) }
@@ -1121,7 +1142,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         gameError = null
         gameNotice = null
         gameStage = ""
-        gameLines = emptyList()
+        gameItems = emptyList()
         collapseWindow()
     }
 

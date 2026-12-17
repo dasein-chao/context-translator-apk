@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,10 +75,11 @@ object Space {
  * the things that should be fully round however tall they end up.
  */
 object Radius {
-    val control = 20.dp
-    val panel = 28.dp
-    val key = 12.dp
-    val pill = 999.dp
+    // 明日方舟风格：硬边切角，不用大圆角
+    val control = 6.dp
+    val panel = 10.dp
+    val key = 4.dp
+    val pill = 8.dp
 }
 
 /**
@@ -121,12 +122,18 @@ fun Modifier.pressable(
  */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text.uppercase(),
-        color = TextMid,
-        style = MaterialTheme.typography.labelMedium,
-        modifier = modifier.padding(bottom = Space.md)
-    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.padding(top = Space.xs, bottom = Space.md)
+    ) {
+        Box(modifier = Modifier.width(3.dp).height(12.dp).background(Accent))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text.uppercase(),
+            color = Accent,
+            style = MaterialTheme.typography.labelMedium
+        )
+    }
 }
 
 /**
@@ -144,21 +151,25 @@ fun ScreenHeader(
     subtitle: String? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = TextHigh,
-                style = MaterialTheme.typography.displaySmall
-            )
-            if (subtitle != null) {
-                Spacer(Modifier.height(Space.sm))
-                Text(subtitle, color = TextMid, style = MaterialTheme.typography.bodyMedium)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.width(36.dp).height(3.dp).background(Accent))
+        Spacer(Modifier.height(Space.sm))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = TextHigh,
+                    style = MaterialTheme.typography.displaySmall
+                )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(Space.sm))
+                    Text(subtitle, color = TextMid, style = MaterialTheme.typography.bodyMedium)
+                }
             }
-        }
-        if (trailing != null) {
-            Spacer(Modifier.width(Space.md))
-            trailing()
+            if (trailing != null) {
+                Spacer(Modifier.width(Space.md))
+                trailing()
+            }
         }
     }
     Spacer(Modifier.height(Space.xl))
@@ -183,16 +194,13 @@ fun Panel(
     tone: PanelTone = PanelTone.PLAIN,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(Radius.panel)
+    val shape = CutCornerShape(topStart = Radius.panel, bottomEnd = Radius.panel)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (tone == PanelTone.HERO) AccentWash else Surface)
-            .then(
-                if (tone == PanelTone.HERO) Modifier
-                else Modifier.border(1.dp, Line, shape)
-            )
+            .background(Surface)
+            .border(if (tone == PanelTone.HERO) 1.5.dp else 1.dp, if (tone == PanelTone.HERO) Accent else Line, shape)
             .padding(padding),
         content = content
     )
@@ -217,7 +225,7 @@ fun IconChip(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(CutCornerShape(Radius.pill))
             .background(container)
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.5f))
@@ -293,7 +301,7 @@ fun PrimaryAction(
         modifier = modifier
             .heightIn(min = 52.dp)
             .pressable(enabled = enabled, onClick = onClick)
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(CutCornerShape(Radius.pill))
             .background(if (enabled) Accent else Raised)
             .padding(horizontal = Space.xl)
     ) {
@@ -323,7 +331,7 @@ fun QuietAction(
         modifier = modifier
             .heightIn(min = 52.dp)
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(CutCornerShape(Radius.pill))
             .background(Raised)
             .padding(horizontal = Space.xl)
     ) {

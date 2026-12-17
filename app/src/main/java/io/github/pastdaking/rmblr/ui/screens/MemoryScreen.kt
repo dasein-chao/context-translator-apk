@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
@@ -148,7 +148,7 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(CutCornerShape(8.dp))
                     .clickable { showAddPerson = !showAddPerson }
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             )
@@ -162,9 +162,9 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
                     val sel = name == person
                     Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(CutCornerShape(14.dp))
                             .background(if (sel) Accent else Raised)
-                            .border(0.5.dp, if (sel) Accent else Line, RoundedCornerShape(14.dp))
+                            .border(0.5.dp, if (sel) Accent else Line, CutCornerShape(14.dp))
                             .clickable {
                                 person = name
                                 favs = CloudMemory.favsOf(ctx, name)
@@ -198,7 +198,7 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(CutCornerShape(12.dp))
                     .background(Raised)
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -207,17 +207,17 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
                 OutlinedTextField(
                     value = newName, onValueChange = { newName = it },
                     placeholder = { Text("名字（必填），例：Lina / 小明", fontSize = 13.sp) },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp)
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, shape = CutCornerShape(10.dp)
                 )
                 OutlinedTextField(
                     value = newAddr, onValueChange = { newAddr = it },
                     placeholder = { Text("对方称呼（可留空），例：Ate / didi", fontSize = 13.sp) },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp)
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, shape = CutCornerShape(10.dp)
                 )
                 OutlinedTextField(
                     value = newNotes, onValueChange = { newNotes = it },
                     placeholder = { Text("背景 / 关系（可留空），例：菲律宾语伴，互称姐弟，有好感拉扯", fontSize = 13.sp) },
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), maxLines = 4
+                    modifier = Modifier.fillMaxWidth(), shape = CutCornerShape(10.dp), maxLines = 4
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
@@ -250,7 +250,7 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(CutCornerShape(12.dp))
                     .background(Raised)
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -259,12 +259,12 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
                 OutlinedTextField(
                     value = editAddr, onValueChange = { editAddr = it },
                     placeholder = { Text("对方称呼，例：Ate / didi", fontSize = 13.sp) },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp)
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, shape = CutCornerShape(10.dp)
                 )
                 OutlinedTextField(
                     value = editNotes, onValueChange = { editNotes = it },
                     placeholder = { Text("背景 / 关系，AI 每次生成都会参考", fontSize = 13.sp) },
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), maxLines = 4
+                    modifier = Modifier.fillMaxWidth(), shape = CutCornerShape(10.dp), maxLines = 4
                 )
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(
@@ -272,7 +272,7 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
                         color = Alert,
                         fontSize = 12.sp,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(CutCornerShape(8.dp))
                             .clickable {
                                 if (confirmDel != person) {
                                     confirmDel = person
@@ -309,7 +309,7 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(CutCornerShape(10.dp))
                     .background(Raised)
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
@@ -338,7 +338,7 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(CutCornerShape(10.dp))
                     .background(Raised)
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
@@ -368,7 +368,7 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(CutCornerShape(10.dp))
                     .background(Raised)
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
@@ -391,17 +391,17 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
         OutlinedTextField(
             value = newExpr, onValueChange = { newExpr = it },
             placeholder = { Text("英文表达，例：don't miss me too much", fontSize = 13.sp) },
-            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp)
+            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = CutCornerShape(10.dp)
         )
         OutlinedTextField(
             value = newMeaning, onValueChange = { newMeaning = it },
             placeholder = { Text("中文意思，例：别太想我", fontSize = 13.sp) },
-            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp)
+            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = CutCornerShape(10.dp)
         )
         OutlinedTextField(
             value = newUsage, onValueChange = { newUsage = it },
             placeholder = { Text("使用场合（可选），例：暧昧/俏皮", fontSize = 13.sp) },
-            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp)
+            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = CutCornerShape(10.dp)
         )
         Row(modifier = Modifier.fillMaxWidth()) {
             Button(

@@ -35,14 +35,14 @@ class ThemePrefs(context: Context) {
 
     /** Material You: take the palette from the wallpaper. Android 12 and up. */
     var dynamic: Boolean
-        get() = ThemeState.dynamic ?: prefs.getBoolean("dynamic", DYNAMIC_SUPPORTED)
+        get() = ThemeState.dynamic ?: prefs.getBoolean("dynamic", false)
         set(value) {
             prefs.edit().putBoolean("dynamic", value).apply()
             ThemeState.dynamic = value
         }
 
     private fun stored(): ThemeChoice =
-        runCatching { ThemeChoice.valueOf(prefs.getString("choice", "SYSTEM")!!) }
+        runCatching { ThemeChoice.valueOf(prefs.getString("choice", "DARK")!!) }
             .getOrDefault(ThemeChoice.SYSTEM)
 }
 

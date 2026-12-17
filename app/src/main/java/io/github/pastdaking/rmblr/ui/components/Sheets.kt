@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -72,7 +72,7 @@ fun ValueRow(
         modifier = modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(Radius.panel))
+            .clip(CutCornerShape(Radius.panel))
             .background(Surface)
             .padding(Space.lg)
     ) {
@@ -111,7 +111,7 @@ fun RmblrSheet(
         containerColor = Ink,
         contentColor = TextHigh,
         dragHandle = null,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = CutCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
@@ -125,7 +125,7 @@ fun RmblrSheet(
                 Column(
                     modifier = Modifier
                         .width(36.dp)
-                        .clip(RoundedCornerShape(Radius.pill))
+                        .clip(CutCornerShape(Radius.pill))
                         .background(Line)
                         .padding(vertical = 2.dp)
                 ) {}
@@ -152,14 +152,14 @@ fun SheetOption(
         modifier = Modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(Radius.panel))
+            .clip(CutCornerShape(Radius.panel))
             .background(if (selected) AccentWash else Surface)
             .padding(Space.lg)
     ) {
         Column(
             modifier = Modifier
                 .size(20.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(CutCornerShape(6.dp))
                 .background(if (selected) Accent else Raised),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -214,7 +214,7 @@ fun LanguageEntry(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(Radius.control),
+            shape = CutCornerShape(Radius.control),
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium,
             colors = OutlinedTextFieldDefaults.colors(
@@ -242,7 +242,7 @@ fun LanguageEntry(
                             modifier = Modifier
                                 .weight(1f)
                                 .pressable(onClick = { onValueChange(name) })
-                                .clip(RoundedCornerShape(Radius.pill))
+                                .clip(CutCornerShape(Radius.pill))
                                 .background(if (value.equals(name, ignoreCase = true)) AccentWash else Raised)
                                 .padding(horizontal = Space.lg, vertical = Space.md)
                         )
@@ -292,7 +292,7 @@ fun ChipEditor(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(Radius.pill))
+                                    .clip(CutCornerShape(Radius.pill))
                                     .background(AccentWash)
                                     .padding(start = Space.lg, end = Space.sm, top = Space.sm, bottom = Space.sm)
                             ) {
@@ -326,7 +326,7 @@ fun ChipEditor(
                     value = draft,
                     onValueChange = { draft = it },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(Radius.control),
+                    shape = CutCornerShape(Radius.control),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -350,7 +350,7 @@ fun ChipEditor(
                     modifier = Modifier
                         .size(48.dp)
                         .pressable(enabled = draft.isNotBlank(), onClick = commit)
-                        .clip(RoundedCornerShape(Radius.pill))
+                        .clip(CutCornerShape(Radius.pill))
                         .background(if (draft.isNotBlank()) Accent else Raised)
                 ) {
                     Icon(

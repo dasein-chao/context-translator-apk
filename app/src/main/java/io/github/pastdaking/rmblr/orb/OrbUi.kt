@@ -1,5 +1,6 @@
 package io.github.pastdaking.rmblr.orb
 
+import android.graphics.Rect
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -31,8 +32,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Translate
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -176,12 +178,14 @@ fun Orb(
             }
         }
 
+        val orbShape = CutCornerShape(size * 0.2f)
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(size * 0.84f)
-                .clip(CircleShape)
+                .clip(orbShape)
                 .background(body)
+                .border(1.5.dp, if (phase == OrbPhase.IDLE) Accent else body, orbShape)
         ) {
             when (phase) {
                 OrbPhase.WORKING -> WorkingRing(size)
@@ -196,7 +200,7 @@ fun Orb(
                     Icon(
                         imageVector = Icons.Default.Translate,
                         contentDescription = "翻译你复制的/屏幕上的消息",
-                        tint = if (phase == OrbPhase.DONE) OnAccent else TextHigh,
+                        tint = if (phase == OrbPhase.DONE) OnAccent else if (phase == OrbPhase.IDLE) Accent else TextHigh,
                         modifier = Modifier.size(size * 0.5f)
                     )
                 } else {
@@ -320,7 +324,7 @@ private fun ActionChip(label: String, active: Boolean, modifier: Modifier = Modi
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .clip(RoundedCornerShape(17.dp))
+            .clip(CutCornerShape(17.dp))
             .background(if (active) Accent else Surface)
     ) {
         Text(
@@ -340,7 +344,7 @@ private fun ActionChip(label: String, active: Boolean, modifier: Modifier = Modi
 fun OrbToast(text: String, tint: Color = TextHigh, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CutCornerShape(10.dp))
             .background(Surface)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
@@ -403,7 +407,7 @@ fun TranslationBubble(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(CutCornerShape(18.dp))
                 .background(Surface)
                 .clickable(
                     indication = null,
@@ -441,7 +445,7 @@ fun TranslationBubble(
                             color = Accent,
                             fontSize = 11.sp,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(CutCornerShape(8.dp))
                                 .clickable { onUseClipboard() }
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
@@ -456,7 +460,7 @@ fun TranslationBubble(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(CutCornerShape(10.dp))
                         .background(Raised)
                         .padding(horizontal = 10.dp, vertical = 2.dp)
                 ) {
@@ -470,7 +474,7 @@ fun TranslationBubble(
                         fontSize = 13.sp,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(CutCornerShape(8.dp))
                             .clickable { onEditIntent() }
                             .padding(vertical = 8.dp)
                     )
@@ -480,7 +484,7 @@ fun TranslationBubble(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(CutCornerShape(8.dp))
                             .clickable { onRegenerate() }
                             .padding(horizontal = 8.dp, vertical = 8.dp)
                     )
@@ -501,7 +505,7 @@ fun TranslationBubble(
                             color = Accent,
                             fontSize = 13.sp,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(CutCornerShape(8.dp))
                                 .clickable { showDrafts = false }
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
                         )
@@ -515,7 +519,7 @@ fun TranslationBubble(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(CutCornerShape(10.dp))
                                 .background(Raised)
                                 .padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
@@ -528,7 +532,7 @@ fun TranslationBubble(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(CutCornerShape(8.dp))
                                         .clickable { onPickDraft(i) }
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
@@ -538,7 +542,7 @@ fun TranslationBubble(
                                     color = Alert,
                                     fontSize = 12.sp,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(CutCornerShape(8.dp))
                                         .clickable { onRemoveDraft(i) }
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
@@ -637,12 +641,12 @@ private fun ReplyCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(CutCornerShape(12.dp))
             .background(Raised)
             .border(
                 width = if (r.recommended) 1.5.dp else 1.dp,
                 color = if (r.recommended) Accent else Line,
-                shape = RoundedCornerShape(12.dp)
+                shape = CutCornerShape(12.dp)
             )
             .clickable { onPick(r) }
             .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -670,7 +674,7 @@ private fun ReplyCard(
                 color = if (faved) Accent else TextMid,
                 fontSize = 12.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(CutCornerShape(8.dp))
                     .clickable { onFav(r) }
                     .padding(horizontal = 6.dp, vertical = 4.dp)
             )
@@ -680,7 +684,7 @@ private fun ReplyCard(
                 color = if (drafted) Accent else TextMid,
                 fontSize = 12.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(CutCornerShape(8.dp))
                     .clickable { onDraft(r) }
                     .padding(horizontal = 6.dp, vertical = 4.dp)
             )
@@ -697,7 +701,7 @@ private fun BubbleAction(label: String, onClick: () -> Unit) {
         fontWeight = FontWeight.Medium,
         textAlign = TextAlign.Center,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CutCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     )
@@ -730,7 +734,7 @@ fun TranslateChoiceSheet(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(CutCornerShape(18.dp))
                 .background(Surface)
                 .clickable(
                     indication = null,
@@ -747,7 +751,7 @@ fun TranslateChoiceSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(CutCornerShape(12.dp))
                     .background(Raised)
                     .clickable { onScreen() }
                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -759,7 +763,7 @@ fun TranslateChoiceSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(CutCornerShape(12.dp))
                     .background(Raised)
                     .clickable { onClipboard() }
                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -771,7 +775,7 @@ fun TranslateChoiceSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(CutCornerShape(12.dp))
                     .background(Raised)
                     .clickable { onGame() }
                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -787,7 +791,7 @@ fun TranslateChoiceSheet(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(CutCornerShape(10.dp))
                         .clickable { onDismiss() }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 )
@@ -796,133 +800,160 @@ fun TranslateChoiceSheet(
     }
 }
 
+/** 一条画面翻译结果：屏幕原文 + 中文译文 + 它在屏幕上的像素框（null 表示没定位到）。 */
+data class GameItem(val src: String, val zh: String, val rect: Rect?)
+
 /**
- * 游戏 / 视频画面翻译结果卡片。
+ * 游戏 / 视频画面翻译浮层。
  *
- * 流程：点球 → 选「游戏 / 视频画面」→ 自动截屏 → 本机 OCR → 翻译 → 这里逐行列出原文+中文。
- * 卡片浮在画面上，点任一行把中文复制到剪贴板；画面变了点「重新截屏」。
- * 空白处不关闭（和翻译气泡一致），只认「关闭」按钮，防止手滑丢掉结果。
+ * 直接在原画面上把识别到的英文位置盖成中文标签（不铺大黑幕、不弹居中大卡片），
+ * 游戏画面本身保持可见；标签可点（复制中文）；底部一条小控制条负责「重新截屏 / 关闭」。
+ * 处理中或出错时只在屏幕中央浮一小块提示，不遮住整个画面。
  */
 @Composable
-fun GameTranslationSheet(
+fun GameOverlay(
     working: Boolean,
     stage: String,
     error: String?,
-    lines: List<Translator.LinePair>,
+    items: List<GameItem>,
     notice: String?,
-    onCopyLine: (Int) -> Unit,
+    density: Float,
+    screenW: Int,
+    screenH: Int,
+    onCopyItem: (Int) -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .fillMaxSize()
-            .background(Scrim.copy(alpha = 0.58f))
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = {}
-            )
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Surface)
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = {}
-                )
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    val labelShape = CutCornerShape(topStart = 4.dp, bottomEnd = 4.dp)
+    Box(modifier = modifier.fillMaxSize()) {
+        // 原位译文标签
+        items.forEachIndexed { i, it ->
+            val r = it.rect
+            if (r != null && r.width() > 0 && r.height() > 0 && it.zh.isNotBlank()) {
+                val sw = screenW / density
+                val maxW = ((r.width() / density) * 1.9f + 20f).coerceIn(92f, (sw - 16f).coerceAtLeast(92f))
+                val x = (r.left / density).coerceIn(4f, (sw - maxW - 4f).coerceAtLeast(4f))
+                val y = (r.top / density).coerceAtLeast(4f)
+                val font = ((r.height() / density) * 0.74f).coerceIn(11f, 17f)
                 Text(
-                    text = "游戏画面翻译",
-                    color = TextHigh,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
+                    text = it.zh,
+                    color = Color.White,
+                    fontSize = font.sp,
+                    lineHeight = (font * 1.2f).sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .offset(x = x.dp, y = y.dp)
+                        .widthIn(max = maxW.dp)
+                        .clip(labelShape)
+                        .background(Color(0xE6131417))
+                        .border(1.dp, Accent.copy(alpha = 0.85f), labelShape)
+                        .clickable { onCopyItem(i) }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
                 )
-                if (!working && (lines.isNotEmpty() || error != null)) {
-                    Text(
-                        text = "重新截屏",
-                        color = Accent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+            }
+        }
+
+        if (working) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(labelShape)
+                        .background(Color(0xF0131417))
+                        .border(1.dp, Accent, labelShape)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onRetry() }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .width(3.dp)
+                            .height(14.dp)
+                            .background(Accent)
+                    )
+                    Box(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stage.ifBlank { "正在处理…" },
+                        color = TextHigh,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
+        }
 
-            Box(modifier = Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = when {
-                        working -> stage.ifBlank { "正在处理…" }
-                        lines.isNotEmpty() -> "认出 ${lines.size} 行 · 点一条复制中文 · 画面变了点「重新截屏」"
-                        error != null -> "这次没翻出来"
-                        else -> ""
-                    },
-                    color = if (working) Accent else TextMid,
-                    fontSize = 12.sp,
-                    modifier = Modifier.weight(1f)
-                )
+        if (!working && error != null) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 28.dp)
+                    .clip(labelShape)
+                    .background(Surface)
+                    .border(1.dp, Accent, labelShape)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {}
+                    )
+                    .padding(16.dp)
+            ) {
+                Text("没翻出来", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Box(modifier = Modifier.height(6.dp))
+                Text(error, color = TextHigh, fontSize = 14.sp)
             }
+        }
 
-            if (error != null) {
-                Box(modifier = Modifier.height(10.dp))
-                Text(error, color = Alert, fontSize = 13.sp)
-            }
-
-            if (lines.isNotEmpty()) {
-                Box(modifier = Modifier.height(10.dp))
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 380.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    lines.forEachIndexed { i, p ->
-                        if (i > 0) Box(modifier = Modifier.height(8.dp))
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Raised)
-                                .clickable { onCopyLine(i) }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            if (p.src.isNotBlank()) {
-                                Text(p.src, color = TextMid, fontSize = 12.sp)
-                            }
-                            Text(
-                                text = p.zh.ifBlank { "翻译中…" },
-                                color = TextHigh,
-                                fontSize = 15.sp
-                            )
-                        }
-                    }
-                }
-            }
-
+        // 底部：复制提示 + 控制条
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 28.dp)
+        ) {
             if (!working && notice != null) {
+                Text(
+                    text = notice,
+                    color = TextHigh,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(labelShape)
+                        .background(Color(0xE6131417))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                )
                 Box(modifier = Modifier.height(8.dp))
-                Text(notice, color = Good, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
-
-            Box(modifier = Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!working) {
-                    BubbleAction("重新截屏", onRetry)
+                    Text(
+                        text = "重新截屏",
+                        color = OnAccent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(labelShape)
+                            .background(Accent)
+                            .clickable { onRetry() }
+                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                    )
+                    Box(modifier = Modifier.width(8.dp))
                 }
-                Box(modifier = Modifier.weight(1f))
-                BubbleAction("关闭", onClose)
+                Text(
+                    text = "关闭",
+                    color = TextHigh,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(labelShape)
+                        .background(Color(0xE6131417))
+                        .border(1.dp, Line, labelShape)
+                        .clickable { onClose() }
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                )
             }
         }
     }

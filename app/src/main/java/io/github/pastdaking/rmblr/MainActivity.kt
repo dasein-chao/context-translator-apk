@@ -15,7 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -328,9 +328,9 @@ private fun FloatingNav(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
             modifier = Modifier
-                .clip(RoundedCornerShape(Radius.pill))
+                .clip(CutCornerShape(Radius.pill))
                 .background(Surface)
-                .border(1.dp, Line, RoundedCornerShape(Radius.pill))
+                .border(1.dp, Line, CutCornerShape(Radius.pill))
                 .padding(Space.sm)
                 .testTag("main_bottom_nav")
         ) {
@@ -361,7 +361,7 @@ private fun NavPill(item: NavItem, selected: Boolean, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.Center,
         modifier = Modifier
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(CutCornerShape(Radius.pill))
             .background(lerp(Surface, Accent, weight))
             .padding(horizontal = (12 + 6 * weight).dp, vertical = 12.dp)
             .testTag(item.testTag)
