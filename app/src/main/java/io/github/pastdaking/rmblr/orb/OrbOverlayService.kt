@@ -75,6 +75,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.hypot
 
+/** 一次生成要带回来的东西：当前对象、草稿箱、对象列表，以及模型的结果。 */
+private data class GenerateResult(
+    val person: String,
+    val drafts: List<Triple<String, String, Long>>,
+    val people: List<Pair<String, String>>,
+    val result: Result<Translator.ReplySet>
+)
+
 /**
  * The orb.
  *
@@ -176,6 +184,10 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     /** 这次气泡里的对方消息是从屏幕上读的（true）还是从剪贴板读的（false）。 */
     private var bubbleFromScreen by mutableStateOf(false)
     private var bubblePerson by mutableStateOf("")
+    /** 记忆里的全部聊天对象（名字 → 背景摘要），供气泡顶部的切换条用。 */
+    private var bubblePeople by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    /** 对象选择弹层是否打开。 */
+    private var bubblePersonPicker by mutableStateOf(false)
 
     // 游戏 / 视频画面翻译：截屏 → 本机 OCR → 翻译成中文，逐行浮在画面上。
     private var gameOpen by mutableStateOf(false)
@@ -673,6 +685,13 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                     breakdown = bubbleBreakdown,
                     source = bubbleSource,
                     fromScreen = bubbleFromScreen,
+                    people = bubblePeople,
+                    showPersonPicker = bubblePersonPicker,
+                    onOpenPersonPicker = { openPersonPicker() },
+                    onPickPerson = { pickPerson(it) },
+                    onNewPerson = { newPerson() },
+                    onClosePersonPicker = { bubblePersonPicker = false },
+                    onRetryScreen = { retryScreen() },
                     favs = bubbleFavs,
                     drafts = bubbleDrafts,
                     onFav = { favReply(it) },
@@ -759,13 +778,11 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     }
 
     /**
-     * Read whatever is on the clipboard and show it in the target language.
+     * 读屏翻译：读当前屏幕上的聊天内容，读不到就明说，不拿剪贴板顶替。
      *
-     * The awkward part is Android, not the model. Since Android 10 an app cannot read
-     * the clipboard unless it holds input focus, and an overlay deliberately does not
-     * take focus — if it did, it would steal the cursor out of whatever you were typing
-     * in. So focus is borrowed for a moment, on an explicit tap, and handed straight
-     * back. Nothing is read in the background and nothing is read unless you asked.
+     * 以前这里是读屏失败就悄悄换成剪贴板——用户点了"屏幕上的消息"，拿回来的却是
+     * 剪贴板里上次复制的东西，看起来像读屏在工作，其实是幌子。现在读屏读不到就
+     * 直接说读不到，并且把"改用剪贴板"做成一个明确的按钮，由用户自己决定。
      */
     private fun translateClipboard() {
         // 先读屏幕（无障碍读屏，免复制）：在点击那一刻、气泡还没展开前读，避免读到我们自己的窗口。
@@ -782,7 +799,12 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             generate(screen)
             return
         }
-        readFromClipboard()
+
+        // 读屏没读到：说清楚，并给出用剪贴板的选项，但绝不偷偷替用户换来源。
+        bubbleWorking = false
+        bubbleFromScreen = true
+        bubbleNotice = "没读到屏幕上的消息。可能是这一屏没有可读的文字、消息在更早的位置，" +
+            "或者聊天窗口没在屏幕上。如果上面那条回复是你刚复制的，可以用「改用剪贴板」。"
     }
 
     /** 回退路线：从剪贴板读对方消息（屏幕上读不到文字时用，或用户手动点「改用剪贴板」）。 */
@@ -811,6 +833,76 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleRead = ""
         bubbleText = null
         readFromClipboard()
+    }
+
+    /**
+     * 重新读一次屏幕。
+     *
+     * 读屏读不到时给了这个按钮：可能是刚滚了一下、消息还没进屏幕，或者刚才读的时候
+     * 聊天窗口不在前台。重读一次是最直接的补救，不用退出重进。
+     */
+    private fun retryScreen() {
+        if (bubbleWorking) return
+        haptic(12)
+        bubbleNotice = null
+        bubbleError = null
+        bubbleWorking = true
+        val screen = runCatching { FieldWatcherService.instance?.screenText() }.getOrNull().orEmpty().trim()
+        if (screen.isNotBlank()) {
+            bubbleSource = screen
+            bubbleFromScreen = true
+            generate(screen)
+        } else {
+            bubbleWorking = false
+            bubbleFromScreen = true
+            bubbleNotice = "还是没读到屏幕上的消息。确认一下聊天窗口在屏幕上、消息能看见，" +
+                "再不行就用「改用剪贴板」。"
+        }
+    }
+
+    /** 打开对象选择弹层，顺手把最新的对象列表拉下来。 */
+    private fun openPersonPicker() {
+        haptic(12)
+        bubblePersonPicker = true
+        scope.launch {
+            val ctx = applicationContext
+            val list = withContext(Dispatchers.IO) {
+                runCatching { CloudMemory.refresh(ctx, prefs) }
+                CloudMemory.peopleList(ctx)
+            }
+            bubblePeople = list
+        }
+    }
+
+    /**
+     * 切换到某个对象：写回共用记忆（网页版那边也跟着变），然后按新对象重新生成。
+     *
+     * 不重新生成的话，候选回复还是按旧对象的关系来的，等于没换。
+     */
+    private fun pickPerson(name: String) {
+        if (name.isBlank()) return
+        haptic(12)
+        bubblePersonPicker = false
+        bubblePerson = name
+        val ctx = applicationContext
+        scope.launch {
+            runCatching { CloudMemory.setCurrent(ctx, prefs, name) }
+            val list = withContext(Dispatchers.IO) { CloudMemory.peopleList(ctx) }
+            bubblePeople = list
+        }
+        if (bubbleSource.isNotBlank()) generate(bubbleSource)
+    }
+
+    /**
+     * 新建对象。
+     *
+     * 新人往往一个对象都没有，卡在"必须有对象才能用"。这里只要一个名字就能先用起来，
+     * 背景资料以后在记忆页补——先把路走通，不要求一次填全。
+     */
+    private fun newPerson() {
+        haptic(12)
+        bubblePersonPicker = false
+        editIntent(bubblePeople, isNewPerson = true)
     }
 
     private fun resetBubbleState() {
@@ -845,16 +937,18 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleText = null
         val ctx = applicationContext
         scope.launch {
-            val (name, drafts, result) = withContext(Dispatchers.IO) {
+            val (name, drafts, ppl, result) = withContext(Dispatchers.IO) {
                 // 拉不到（没网/令牌没配）不影响生成，继续用本机缓存的记忆
                 runCatching { CloudMemory.refresh(ctx, prefs) }
                 val person = CloudMemory.currentName(ctx)
                 val mem = CloudMemory.memoryBlock(ctx)
                 val ds = CloudMemory.draftsOf(ctx)
-                Triple(person, ds, Translator.translateReplies(source, prefs, mem, intentNow, contextNow, draftNow))
+                val pl = CloudMemory.peopleList(ctx)
+                GenerateResult(person, ds, pl, Translator.translateReplies(source, prefs, mem, intentNow, contextNow, draftNow))
             }
             bubblePerson = name
             bubbleDrafts = drafts
+            bubblePeople = ppl
             bubbleWorking = false
             result
                 .onSuccess {
@@ -879,17 +973,46 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
 
     /** 悬浮球气泡所在窗口是 FLAG_NOT_FOCUSABLE（不能抢聊天输入框的焦点），里面打不了字，
      *  所以点「我想表达的意思」弹一个小页面输入，回来立刻重生成。 */
-    private fun editIntent() {
+    private fun editIntent(ignore: List<Pair<String, String>> = emptyList(), isNewPerson: Boolean = false) {
         haptic(12)
-        IntentPrompt.initial = IntentPrompt.Result(bubbleIntent, bubbleContext, bubbleDraft, bubblePerson)
+        IntentPrompt.newPersonMode = isNewPerson
+        IntentPrompt.newPersonExisting = if (isNewPerson) ignore.map { it.first } else emptyList()
+        IntentPrompt.initial = if (isNewPerson) {
+            IntentPrompt.Result()
+        } else {
+            IntentPrompt.Result(bubbleIntent, bubbleContext, bubbleDraft, bubblePerson)
+        }
         val ctx = applicationContext
         IntentPrompt.pending = { res ->
             // 回到聊天界面：把悬浮球放出来，按新填的内容重生成。
             promptOpen = false
             rootView?.visibility = View.VISIBLE
+            IntentPrompt.newPersonMode = false
             bubbleIntent = res.intent
             bubbleContext = res.context
             bubbleDraft = res.draft
+            if (isNewPerson) {
+                // 新建对象：先把人加进记忆（加成功才会成为当前对象），再刷新列表。
+                scope.launch {
+                    val ok = runCatching {
+                        CloudMemory.addPerson(ctx, prefs, res.person, "", res.context)
+                    }.getOrDefault(false)
+                    val list = withContext(Dispatchers.IO) { CloudMemory.peopleList(ctx) }
+                    bubblePeople = list
+                    if (ok) {
+                        bubblePerson = res.person
+                        bubbleNotice = "已新建对象：${res.person}"
+                    } else {
+                        bubbleNotice = "没能新建对象「${res.person}」，可能已经有同名的了。"
+                    }
+                    if (bubbleSource.isNotBlank()) generate(bubbleSource)
+                }
+                if (bubbleSource.isNotBlank()) {
+                    bubbleOpen = true
+                    expandWindow()
+                }
+                return@pending
+            }
             if (res.person.isNotBlank() && res.person != bubblePerson) {
                 bubblePerson = res.person
                 // 换对象要写回共用记忆；不挡着生成，慢就慢
@@ -904,6 +1027,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         IntentPrompt.cancelled = {
             // 取消编辑：原气泡原样回来，不重生成
             promptOpen = false
+            IntentPrompt.newPersonMode = false
             rootView?.visibility = View.VISIBLE
             if (bubbleSource.isNotBlank()) {
                 bubbleOpen = true

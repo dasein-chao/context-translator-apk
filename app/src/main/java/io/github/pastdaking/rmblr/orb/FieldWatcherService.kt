@@ -306,29 +306,31 @@ class FieldWatcherService : AccessibilityService() {
     /**
      * 读当前屏幕上那个 App 的文字（聊天消息），用来免复制直接翻译。
      *
-     * 只认“当前真正在前台的那个应用窗口”，不再遍历所有窗口；只取叶子文本节点（有子文本的
+     * 只认"当前真正在前台的那个应用窗口"，不再遍历所有窗口；只取叶子文本节点（有子文本的
      * 父容器不重复收）；跳过输入框、可点击的短标签（按钮/导航/表情/发送）、时间戳、纯符号，
-     * 以及常见界面词，最后只留末尾几条像正文的句子。读不准宁愿返回空串让用户改用剪贴板，
-     * 也不要把标题/按钮/无关界面文字当对方消息送进模型。
+     * 以及常见界面词。
+     *
+     * 采集时必须带上每行的横坐标：聊天软件里自己的气泡靠右、对方靠左，这是分辨"哪句是我
+     * 说的"的唯一可靠办法，而分不清就会把我的话当成对方的话送进模型。
+     *
+     * 判断哪些该收、收到哪一条为止，都在 [ScreenText] 这个纯函数里，read screen 只管
+     * 摊平节点树。
      */
     fun screenText(): String = runCatching {
         val own = packageName
         val root = activeAppRoot(own) ?: return@runCatching ""
-        val raw = ArrayList<String>()
+        val raw = ArrayList<ScreenText.Line>()
+        val bounds = Rect()
         try {
-            collectLeafTexts(root, raw, 0)
+            collectLeafTexts(root, raw, 0, bounds)
         } finally {
             root.recycle()
         }
-        val cleaned = ArrayList<String>()
-        for (line in raw) {
-            val t = normalizeLine(line)
-            if (t.isEmpty()) continue
-            if (isNoiseLine(t)) continue
-            if (cleaned.isNotEmpty() && cleaned.last() == t) continue
-            cleaned.add(t)
-        }
-        cleaned.takeLast(4).joinToString("\n").take(400)
+        // 按屏幕上的上下顺序排好：collect 是深度优先，顺序大致对，但横坐标和纵向位置
+        // 混着时以 top 为准更稳。
+        val ordered = raw.sortedBy { it.top }
+        val width = resources.displayMetrics.widthPixels
+        ScreenText.joinForModel(ScreenText.pickOpponentLines(ordered, width))
     }.getOrDefault("")
 
     /** 当前前台应用窗口的根节点；是我们自己或找不到就返回 null（不瞎猜别的窗口）。 */
@@ -349,35 +351,24 @@ class FieldWatcherService : AccessibilityService() {
         return null
     }
 
-    private fun normalizeLine(s: String): String =
-        s.replace(Regex("\\s+"), " ").trim().trim('"').trim()
-
-    private val NOISE_LABELS = setOf(
-        "send", "cancel", "reply", "translate", "more", "online", "typing", "voice", "photo",
-        "camera", "emoji", "sticker", "gift", "back", "settings", "copy", "paste", "select all",
-        "search", "follow", "message", "call", "video call", "profile", "home", "chat", "chats",
-        "发送", "取消", "回复", "翻译", "更多", "在线", "正在输入", "语音", "语音消息", "照片",
-        "相机", "表情", "贴纸", "礼物", "返回", "设置", "复制", "粘贴", "全选", "搜索", "关注",
-        "发消息", "通话", "视频通话", "主页", "聊天", "消息", "今天", "昨天", "刚刚", "上午", "下午",
-        "晚上", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日", "进入", "确定", "关闭"
-    )
-
-    /** 一眼看出是界面噪音/时间戳，不是聊天正文。 */
-    private fun isNoiseLine(t: String): Boolean {
-        if (t.length < 2) return true
-        val lower = t.lowercase()
-        if (lower in NOISE_LABELS) return true
-        // 纯时间/日期/数字/符号
-        if (Regex("^[\\d\\s:：./\\-+,，。!！?？~～*_]+$").matches(t)) return true
-        if (Regex("^\\d{1,4}[年/-]\\d{1,2}([月/-]\\d{1,2}日?)?.*$").matches(t)) return true
-        // 必须有字母或汉字，纯 emoji 不要
-        if (!Regex("[A-Za-z\\u4e00-\\u9fff]").containsMatchIn(t)) return true
-        // 网址单独出现不算消息
-        if (Regex("^https?://\\S+$").matches(t)) return true
-        return false
-    }
-
-    private fun collectLeafTexts(node: AccessibilityNodeInfo, out: MutableList<String>, depth: Int): Boolean {
+    /**
+     * 把节点树摊平成一行行文字，每行带它在屏幕上的位置。
+     *
+     * 只取叶子节点（有子节点的容器不重复收），但有三个地方以前把人消息弄丢了：
+     *
+     * - 气泡正文常常在 contentDescription 里而不在 text 里。聊天软件（微信、QQ、Line）
+     *   为了让长按气泡能弹出操作菜单，会把正文挪到 contentDescription，text 反而是空的。
+     *   只读 text 就等于什么都没读到。
+     * - 气泡容器自己常常是可点击的（长按复制），而正文是它的子节点。旧逻辑因为
+     *   "可点击且短就跳过"，把整条短消息丢了。
+     * - 引用块和它引用的原消息在屏幕上挨着，内容一样。留着两份会让模型以为对方说了两遍。
+     */
+    private fun collectLeafTexts(
+        node: AccessibilityNodeInfo,
+        out: MutableList<ScreenText.Line>,
+        depth: Int,
+        bounds: Rect
+    ): Boolean {
         if (depth > 60) return false
         val name = node.className?.toString().orEmpty()
         val editable = node.isEditable || name.contains("EditText", true) || name.contains("TextInput", true)
@@ -385,20 +376,36 @@ class FieldWatcherService : AccessibilityService() {
         var childHasText = false
         for (i in 0 until node.childCount) {
             val c = runCatching { node.getChild(i) }.getOrNull() ?: continue
-            val got = collectLeafTexts(c, out, depth + 1)
+            val got = collectLeafTexts(c, out, depth + 1, bounds)
             c.recycle()
             if (got) childHasText = true
         }
         if (childHasText) return true
         if (!node.isVisibleToUser) return false
+
         val t = node.text?.toString()?.trim().orEmpty()
+        val desc = node.contentDescription?.toString()?.trim().orEmpty()
         val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             node.hintText?.toString()?.trim().orEmpty()
         } else ""
-        if (t.isEmpty() || t == hint) return false
-        // 可点击的短标签基本都是按钮/导航/气泡操作条，不当消息
-        if (node.isClickable && t.length <= 8) return false
-        out.add(t)
+        // text 和 contentDescription 都空的节点没什么可读的。
+        if (t.isEmpty() && desc.isEmpty()) return false
+        // 输入框的提示文字（"请输入..."）不是消息。
+        if (t == hint || desc == hint) return false
+
+        runCatching { node.getBoundsInScreen(bounds) }.getOrNull()
+        val left = bounds.left
+        val top = bounds.top
+        val right = bounds.right
+
+        // text 优先；没有 text 就用 contentDescription（气泡正文多在这）。
+        val content = if (t.isNotEmpty()) t else desc
+
+        // 可点击的短标签是按钮/导航/气泡操作条，不当消息——但只在它自己就是文字的时候。
+        // 气泡容器可点击而正文是子节点的情况，上面已经因为 childHasText 提前返回了。
+        if (node.isClickable && content.length <= 8 && content != desc) return false
+
+        out.add(ScreenText.Line(content, left, top, right))
         return true
     }
 

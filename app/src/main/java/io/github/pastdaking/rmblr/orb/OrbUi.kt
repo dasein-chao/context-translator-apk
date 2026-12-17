@@ -378,6 +378,12 @@ fun TranslationBubble(
     breakdown: List<Translator.Gloss> = emptyList(),
     source: String = "",
     fromScreen: Boolean = true,
+    people: List<Pair<String, String>> = emptyList(),
+    showPersonPicker: Boolean = false,
+    onOpenPersonPicker: () -> Unit = {},
+    onPickPerson: (String) -> Unit = {},
+    onNewPerson: () -> Unit = {},
+    onClosePersonPicker: () -> Unit = {},
     favs: List<String> = emptyList(),
     drafts: List<Triple<String, String, Long>> = emptyList(),
     onFav: (Translator.Reply) -> Unit = {},
@@ -385,6 +391,7 @@ fun TranslationBubble(
     onPickDraft: (Int) -> Unit = {},
     onRemoveDraft: (Int) -> Unit = {},
     onUseClipboard: () -> Unit = {},
+    onRetryScreen: () -> Unit = {},
     onEditIntent: () -> Unit = {},
     onRegenerate: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -416,14 +423,24 @@ fun TranslationBubble(
                 )
                 .padding(16.dp)
         ) {
+            // 对象条摆在最上面：换对象是这件应用最常用的操作之一，不该藏在二级页面里。
+            PersonBar(
+                current = personName,
+                onClick = onOpenPersonPicker
+            )
+            Box(modifier = Modifier.height(8.dp))
+
+            // 标题行：读屏失败时要说清现在是"什么都没读到"，不能还显示"地道回复"。
+            val screenFailed = source.isBlank() && notice != null && error == null && !working
             Text(
                 text = when {
                     error != null -> "没连上"
+                    screenFailed -> "没读到屏幕上的消息"
                     replies.isNotEmpty() -> "点一条，直接填进输入框" + (if (personName.isNotBlank()) " · 语境：$personName" else "")
                     working -> "正在翻译并理解…"
                     else -> "地道回复"
                 },
-                color = if (error != null) Alert else TextMid,
+                color = if (error != null || screenFailed) Alert else TextMid,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -431,13 +448,22 @@ fun TranslationBubble(
             if (source.isNotBlank() && error == null) {
                 Box(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "对方：" + source.replace("\n", " / "),
-                        color = TextMid,
-                        fontSize = 11.sp,
-                        maxLines = 2,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        // 来源必须写清楚：读屏来的还是剪贴板来的。用户上次看到"对方：…"
+                        // 却不知道那是剪贴板里的旧内容，这就是"识屏是个幌子"的由来。
+                        Text(
+                            text = if (fromScreen) "对方（读屏）：" else "对方（剪贴板）：",
+                            color = TextMid,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = source.replace("\n", " / "),
+                            color = TextMid,
+                            fontSize = 11.sp,
+                            maxLines = 4
+                        )
+                    }
                     if (fromScreen) {
                         Box(modifier = Modifier.width(8.dp))
                         Text(
@@ -450,6 +476,36 @@ fun TranslationBubble(
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }
+                }
+            }
+
+            // 读屏失败时，明确给出"改用剪贴板"的按钮——由用户点，不自动换。
+            if (screenFailed) {
+                Box(modifier = Modifier.height(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "改用剪贴板里的文字",
+                        color = Accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(CutCornerShape(10.dp))
+                            .clickable { onUseClipboard() }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                    Text(
+                        text = "重新读一次屏",
+                        color = TextMid,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clip(CutCornerShape(10.dp))
+                            .clickable { onRetryScreen() }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
                 }
             }
 
@@ -625,10 +681,186 @@ fun TranslationBubble(
                 }
             }
         }
+
+        // 对象选择层盖在气泡上面：切对象是常用的即时操作，不该把人带去别的页面。
+        if (showPersonPicker) {
+            PersonPicker(
+                people = people,
+                current = personName,
+                onPick = onPickPerson,
+                onNew = onNewPerson,
+                onClose = onClosePersonPicker
+            )
+        }
     }
 }
 
 /** 一条可点的回复候选：点下去把英文填进正在输入的框里。 */
+/**
+ * 气泡顶部的"当前对象"条。
+ *
+ * 对象（也就是跟谁聊天）以前只能绕到「补充信息」页才能换——那是个没人会去找的地方，
+ * 结果就是明明导入了两个对象，悬浮球里却没法切。所以这条直接摆在气泡最上面，
+ * 点一下就列出全部对象，还能当场新建。
+ *
+ * 新人第一次用还没有对象：这里显示"选对象"，点进去可以新建一个先填名字，
+ * 背景资料以后再补——先把路走通，不要求一次填全。
+ */
+@Composable
+fun PersonBar(
+    current: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(CutCornerShape(10.dp))
+            .background(Raised)
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = "对象",
+            color = TextMid,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Box(modifier = Modifier.width(8.dp))
+        Text(
+            text = if (current.isBlank()) "选对象（点这里选或新建）" else current,
+            color = if (current.isBlank()) Accent else TextHigh,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        Text("切换 ▾", color = Accent, fontSize = 12.sp)
+    }
+}
+
+/**
+ * 对象选择弹层：列出全部对象 + 新建入口。
+ *
+ * 新建只需要一个名字就能先用起来——"先有对象，之后再添加信息"，这是新人第一���
+ * 最容易卡住的地方，所以这里不设门槛。
+ */
+@Composable
+fun PersonPicker(
+    people: List<Pair<String, String>>,
+    current: String,
+    onPick: (String) -> Unit,
+    onNew: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxSize()
+            .background(Scrim.copy(alpha = 0.6f))
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onClose
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .fillMaxWidth()
+                .clip(CutCornerShape(16.dp))
+                .background(Surface)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {}
+                )
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "选择聊天对象",
+                color = TextHigh,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Box(modifier = Modifier.height(4.dp))
+            Text(
+                text = "换个对象，AI 就会按那个人的关系和背景来说话。",
+                color = TextMid,
+                fontSize = 12.sp
+            )
+            Box(modifier = Modifier.height(10.dp))
+
+            if (people.isEmpty()) {
+                Text(
+                    text = "还没有对象。点下面「新建对象」填个名字就能用，背景资料以后再补。",
+                    color = TextMid,
+                    fontSize = 12.sp
+                )
+                Box(modifier = Modifier.height(10.dp))
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    people.forEach { (name, summary) ->
+                        val on = name == current
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(CutCornerShape(10.dp))
+                                .background(if (on) Accent.copy(alpha = 0.14f) else Color.Transparent)
+                                .clickable { onPick(name) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (on) "$name ✓" else name,
+                                    color = if (on) Accent else TextHigh,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (summary.isNotBlank()) {
+                                    Text(summary, color = TextMid, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                Box(modifier = Modifier.height(10.dp))
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "＋ 新建对象",
+                    color = Accent,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(CutCornerShape(10.dp))
+                        .background(Raised)
+                        .clickable { onNew() }
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                )
+                Text(
+                    text = "关闭",
+                    color = TextMid,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .clip(CutCornerShape(10.dp))
+                        .background(Raised)
+                        .clickable { onClose() }
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ReplyCard(
     r: Translator.Reply,
