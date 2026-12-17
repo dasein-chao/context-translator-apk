@@ -195,6 +195,73 @@ object CloudMemory {
         return first
     }
 
+    /** 新建聊天对象（同名已存在则返回 false，不覆盖旧资料）。 */
+    suspend fun addPerson(ctx: Context, prefs: PreferencesManager, name: String, address: String, notes: String): Boolean {
+        val n = name.trim()
+        if (n.isEmpty()) return false
+        return mutate(ctx, prefs) { snap ->
+            val people = snap.optJSONArray("people") ?: JSONArray().also { snap.put("people", it) }
+            for (i in 0 until people.length()) {
+                if (people.optJSONObject(i)?.optString("name") == n) return@mutate false
+            }
+            people.put(
+                JSONObject().put("name", n).put("address", address.trim()).put("notes", notes.trim())
+                    .put("history", JSONArray()).put("favs", JSONArray())
+            )
+            snap.put("current", n)
+            true
+        }
+    }
+
+    /** 某个对象的称呼和背景原文（编辑资料用）。 */
+    fun personDetail(ctx: Context, name: String): Pair<String, String> = runCatching {
+        val p = findPerson(loadSnap(ctx), name) ?: return@runCatching "" to ""
+        p.optString("address", "") to p.optString("notes", "")
+    }.getOrDefault("" to "")
+
+    /** 改某个对象的称呼和背景（不动历史和收藏）。 */
+    suspend fun updatePerson(ctx: Context, prefs: PreferencesManager, name: String, address: String, notes: String): Boolean {
+        val n = name.trim()
+        if (n.isEmpty()) return false
+        return mutate(ctx, prefs) { snap ->
+            val people = snap.optJSONArray("people") ?: return@mutate false
+            var found = false
+            for (i in 0 until people.length()) {
+                val p = people.optJSONObject(i) ?: continue
+                if (p.optString("name") == n) {
+                    p.put("address", address.trim())
+                    p.put("notes", notes.trim())
+                    found = true
+                    break
+                }
+            }
+            found
+        }
+    }
+
+    /** 删除某个对象（连同它的历史和收藏）；删的是当前对象就切到剩下第一个。 */
+    suspend fun removePerson(ctx: Context, prefs: PreferencesManager, name: String): Boolean {
+        val n = name.trim()
+        if (n.isEmpty()) return false
+        return mutate(ctx, prefs) { snap ->
+            val people = snap.optJSONArray("people") ?: return@mutate false
+            val out = JSONArray()
+            var removed = false
+            for (i in 0 until people.length()) {
+                val p = people.optJSONObject(i) ?: continue
+                if (p.optString("name") == n) { removed = true; continue }
+                out.put(p)
+            }
+            if (!removed) return@mutate false
+            snap.put("people", out)
+            if (snap.optString("current", "") == n) {
+                val next = out.optJSONObject(0)?.optString("name", "").orEmpty()
+                snap.put("current", next)
+            }
+            true
+        }
+    }
+
     // ---------------------------------------------------------------- lists / manage
 
     private fun loadSnap(ctx: Context): JSONObject =

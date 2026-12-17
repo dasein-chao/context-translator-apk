@@ -77,6 +77,13 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
     var newExpr by remember { mutableStateOf("") }
     var newMeaning by remember { mutableStateOf("") }
     var newUsage by remember { mutableStateOf("") }
+    var showAddPerson by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var newAddr by remember { mutableStateOf("") }
+    var newNotes by remember { mutableStateOf("") }
+    var editAddr by remember { mutableStateOf("") }
+    var editNotes by remember { mutableStateOf("") }
+    var confirmDel by remember { mutableStateOf("") }
 
     fun reload(pick: String? = null) {
         people = CloudMemory.peopleList(ctx)
@@ -89,6 +96,10 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
         favs = CloudMemory.favsOf(ctx, cur)
         drafts = CloudMemory.draftsOf(ctx)
         corpus = CloudMemory.corpusOf(ctx)
+        val detail = if (cur.isNotBlank()) CloudMemory.personDetail(ctx, cur) else "" to ""
+        editAddr = detail.first
+        editNotes = detail.second
+        confirmDel = ""
     }
 
     LaunchedEffect(Unit) {
@@ -129,6 +140,19 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
         }
         if (notice.isNotBlank()) Text(notice, color = Good, fontSize = 12.sp)
 
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("聊天对象（${people.size}）", color = TextHigh, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(
+                if (showAddPerson) "收起" else "＋ 添加对象",
+                color = Accent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { showAddPerson = !showAddPerson }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+        }
         if (people.isNotEmpty()) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -144,6 +168,12 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
                             .clickable {
                                 person = name
                                 favs = CloudMemory.favsOf(ctx, name)
+                                runCatching {
+                                    val d = CloudMemory.personDetail(ctx, name)
+                                    editAddr = d.first
+                                    editNotes = d.second
+                                }
+                                confirmDel = ""
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         runCatching { CloudMemory.setCurrent(ctx, prefsManager, name) }
@@ -158,6 +188,114 @@ fun MemoryScreen(prefsManager: PreferencesManager) {
                             Text(summary, color = if (sel) Surface else TextMid, fontSize = 11.sp, maxLines = 1)
                         }
                     }
+                }
+            }
+        } else if (!showAddPerson) {
+            Text("还没有聊天对象。点右上角「＋ 添加对象」，填个名字和背景就能用。", color = TextMid, fontSize = 12.sp)
+        }
+
+        if (showAddPerson) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Raised)
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("新建聊天对象", color = TextHigh, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                OutlinedTextField(
+                    value = newName, onValueChange = { newName = it },
+                    placeholder = { Text("名字（必填），例：Lina / 小明", fontSize = 13.sp) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp)
+                )
+                OutlinedTextField(
+                    value = newAddr, onValueChange = { newAddr = it },
+                    placeholder = { Text("对方称呼（可留空），例：Ate / didi", fontSize = 13.sp) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp)
+                )
+                OutlinedTextField(
+                    value = newNotes, onValueChange = { newNotes = it },
+                    placeholder = { Text("背景 / 关系（可留空），例：菲律宾语伴，互称姐弟，有好感拉扯", fontSize = 13.sp) },
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), maxLines = 4
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        val n = newName.trim()
+                        if (n.isEmpty()) {
+                            notice = "名字不能为空"
+                        } else if (people.any { it.first == n }) {
+                            notice = "已经有叫「$n」的对象了"
+                        } else {
+                            scope.launch {
+                                val ok = CloudMemory.addPerson(ctx, prefsManager, n, newAddr, newNotes)
+                                if (ok) {
+                                    newName = ""; newAddr = ""; newNotes = ""
+                                    showAddPerson = false
+                                    notice = "已添加对象：$n（已设为当前对象）"
+                                    reload(pick = n)
+                                } else {
+                                    notice = "添加失败，稍后再试"
+                                }
+                            }
+                        }
+                    }, modifier = Modifier.weight(1f)) { Text("保存对象") }
+                    TextButton(onClick = { showAddPerson = false; newName = ""; newAddr = ""; newNotes = "" }) { Text("取消") }
+                }
+            }
+        }
+
+        val hasPerson = person.isNotBlank()
+        if (hasPerson) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Raised)
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("「$person」的资料", color = TextHigh, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                OutlinedTextField(
+                    value = editAddr, onValueChange = { editAddr = it },
+                    placeholder = { Text("对方称呼，例：Ate / didi", fontSize = 13.sp) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp)
+                )
+                OutlinedTextField(
+                    value = editNotes, onValueChange = { editNotes = it },
+                    placeholder = { Text("背景 / 关系，AI 每次生成都会参考", fontSize = 13.sp) },
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), maxLines = 4
+                )
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(
+                        if (confirmDel == person) "再点一次确认删除" else "删除这个对象",
+                        color = Alert,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                if (confirmDel != person) {
+                                    confirmDel = person
+                                } else {
+                                    val target = person
+                                    scope.launch {
+                                        val ok = CloudMemory.removePerson(ctx, prefsManager, target)
+                                        notice = if (ok) "已删除对象：$target" else "删除失败，稍后再试"
+                                        confirmDel = ""
+                                        reload()
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                    )
+                    Box(modifier = Modifier.weight(1f))
+                    Button(onClick = {
+                        scope.launch {
+                            val ok = CloudMemory.updatePerson(ctx, prefsManager, person, editAddr, editNotes)
+                            notice = if (ok) "已保存「$person」的资料" else "保存失败，稍后再试"
+                            reload(pick = person)
+                        }
+                    }) { Text("保存资料") }
                 }
             }
         }

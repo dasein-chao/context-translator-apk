@@ -1262,6 +1262,15 @@
       savePeople(); renderMemoryPanel();
     };
     panel.appendChild(saveBtn);
+    var delBtn = el('button','save-btn','删除这个对象');
+    delBtn.style.marginLeft='8px'; delBtn.style.color='#b3261e';
+    delBtn.onclick = function(){
+      if (!per || !confirm('删除对象「' + per.name + '」？它的对话历史和收藏会一起删掉，删了不能恢复。')) return;
+      people = people.filter(function(x){ return x.name !== per.name; });
+      if (currentPerson === per.name) currentPerson = people.length ? people[0].name : '';
+      savePeople(); renderPeople(); renderMemoryPanel();
+    };
+    panel.appendChild(delBtn);
     box.appendChild(panel);
     if (per.notes){
       var nb = el('div','hist-item'); nb.appendChild(el('b','', '背景：')); nb.appendChild(document.createTextNode(per.notes)); box.appendChild(nb);

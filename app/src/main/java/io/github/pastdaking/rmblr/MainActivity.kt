@@ -196,10 +196,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val navItems = listOf(
-                    NavItem("Orb", Icons.Default.Layers, "nav_tab_hub"),
+                    NavItem("首页", Icons.Default.Layers, "nav_tab_hub"),
                     NavItem("记忆", Icons.Default.Bookmarks, "nav_tab_memory"),
-                    NavItem("History", Icons.Default.History, "nav_tab_history"),
-                    NavItem("Settings", Icons.Default.Settings, "nav_tab_settings")
+                    NavItem("记录", Icons.Default.History, "nav_tab_history"),
+                    NavItem("设置", Icons.Default.Settings, "nav_tab_settings")
                 )
 
                 // ---------------------------------------------------------- updates
