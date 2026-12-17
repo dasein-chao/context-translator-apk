@@ -153,7 +153,7 @@
       <input type="file" id="ocrFile" accept="image/*" style="display:none">
     </div>
     <div class="field">
-      <div class="label">我想表达的意思 <span class="hint">中文写大意即可</span></div>
+      <div class="label">我想表达的意思 <span class="hint">你要说的话（不是对方说的），中文写大意即可</span></div>
       <textarea id="intent" rows="2" placeholder="例：不要太想我 / 不打扰你复习了，加油"></textarea>
     </div>
     <div class="field">
@@ -932,9 +932,10 @@
     }
 
     p += '请根据以上背景和下面的对话，自己判断你和对方的关系与分寸，再生成回复。\n\n';
-    p += '【本轮聊天上下文】\n' + (ctx || '（无）') + '\n\n';
-    p += '【我想表达的意思】\n' + (intent || '（请根据上下文帮我得体回应）');
-    if (draft) p += '\n\n【我的英文草稿，请纠错】\n' + draft;
+    p += '【对方消息 / 本轮聊天上下文】（对方发来的原话，要回应的话；可能为空）\n' + (ctx || '（无：没有提供对方消息，不要解析对方潜台词，subtext 填 ""）') + '\n\n';
+    p += '【我想表达的意思】（我要说的话，不是对方说的；3 条回复都要忠实表达这个意思，绝不能把它当成对方消息）\n' + (intent || '（未填写：请根据对方消息帮我得体回应）') + '\n\n';
+    if (draft) p += '【我的英文草稿，请纠错】（草稿只用于纠错润色）\n' + draft + '\n\n';
+    p += '再次确认：以上【我想表达的意思】是用户自己要表达的内容，不是对方说的话；subtext 只能来自【对方消息】，没有对方消息就填空字符串。';
     return p;
   }
 
@@ -1057,7 +1058,7 @@
     var prev = (lastResult.replies||[]).map(function(r,i){ return (i+1) + '. [' + (r.style||'') + '] ' + r.en; }).join('\n');
     var p = lastPrompt + '\n\n【这是上一轮生成的 3 条回复】\n' + prev +
       '\n\n【用户对本轮的要求】\n' + instruction +
-      '\n\n请严格按要求重新生成 3 条，仍然输出同样的 JSON 格式。如果是拼接要求（如"第1条开头+第3条结尾"），把指定的部分组合成自然流畅的英文；如果是修改要求，按说的调整语气或长度。';
+      '\n\n请严格按要求重新生成 3 条，仍然输出同样的 JSON 格式。如果是拼接要求（如"第1条开头+第3条结尾"），把指定的部分组合成自然流畅的英文；如果是修改要求，按说的调整语气或长度。\n注意：仍然不能把【我想表达的意思】当成对方消息，subtext 只能来自【对方消息】，没有就填空字符串。';
     var btn = mode==='regen' ? $('regenBtn') : $('refineBtn');
     var st = $('refineStatus');
     btn.disabled=true; st.textContent='改图中…';
@@ -1323,9 +1324,10 @@
         }
       }
       p += '请根据背景自己判断关系和分寸，再生成回复。\n\n';
-      p += '【本轮聊天上下文】\n' + (opts.context || '（无）') + '\n\n';
-      p += '【我想表达的意思】\n' + (opts.intent || '');
-      if (opts.draft) p += '\n\n【我的英文草稿，请纠错】\n' + opts.draft;
+      p += '【对方消息 / 本轮聊天上下文】（对方发来的原话；可能为空）\n' + (opts.context || '（无：没有对方消息，subtext 填 ""）') + '\n\n';
+      p += '【我想表达的意思】（我要说的话，不是对方说的；回复要忠实表达它）\n' + (opts.intent || '') + '\n\n';
+      if (opts.draft) p += '【我的英文草稿，请纠错】\n' + opts.draft + '\n\n';
+      p += '再次确认：【我想表达的意思】不是对方消息，subtext 只能来自【对方消息】，没有就填空字符串。';
       var raw = await callKeyless(p, function(){});
       return JSON.parse(raw);
     }
