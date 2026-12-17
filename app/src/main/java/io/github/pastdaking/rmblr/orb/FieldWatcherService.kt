@@ -407,6 +407,10 @@ class FieldWatcherService : AccessibilityService() {
         // 气泡容器可点击而正文是子节点的情况，上面已经因为 childHasText 提前返回了。
         if (node.isClickable && content.length <= 8 && content != desc) return false
 
+        // 只从 contentDescription 拿到的、又短、节点还点得动——那是图标按钮的
+        // 无障碍描述（"返回""发送""更多"），不是消息。真正的气泡正文不会这么短。
+        if (t.isEmpty() && desc.isNotEmpty() && node.isClickable && desc.length <= 12) return false
+
         out.add(ScreenText.Line(content, left, top, right))
         return true
     }

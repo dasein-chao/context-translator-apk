@@ -86,7 +86,7 @@ class ScreenTextTest {
         val lines = listOf(
             opponent("对方说的", top = bodyTop),
             mine("我回的", top = bodyTop + 100),
-            opponent("对方又说的", top = 200)
+            opponent("对方又说的", top = bodyTop + 200)
         )
         assertEquals(listOf("对方又说的"), ScreenText.pickOpponentLines(lines, width, height))
     }
