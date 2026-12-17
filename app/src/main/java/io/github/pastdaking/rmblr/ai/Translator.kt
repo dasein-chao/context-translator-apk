@@ -39,6 +39,77 @@ object Translator {
 lines 的数量和顺序与输入的行一一对应。"""
 
     /**
+     * 实时翻译专用提示词。
+     *
+     * 与一次性画面翻译的区别：
+     * - 一次只给**新出现**的句子，所以必须严格按顺序、条数对齐，不能自己合并或省略；
+     * - 覆盖英/日/韩/法/德/西/俄等主流外语，一律翻成简体中文；
+     * - 日文游戏里常见的角色名、招式名要按国内玩家习惯译；
+     * - 译文要短，浮层上盖在原文下面，长了会挡住画面。
+     */
+    private val livePrompt = """你是实时翻译助手。用户会给你从屏幕画面里刚识别出来的几行外语文字（可能是游戏对话、字幕、菜单、任务提示，也可能是视频里的台词）。
+把每一行翻成简体中文：
+1. 覆盖所有主流外语：英语、日语、韩语、法语、德语、西班牙语、俄语等，一律翻成中文。
+2. 按中文玩家的习惯译：技能、装备、任务、系统提示用常见译名；人名/地名/游戏名等专有名词可保留英文原词，必要时中文后面加原文括号。
+3. 译文要短，一行对应一行，适合直接压在画面上读；不要解释，不要加引号或"翻译："前缀。
+4. 已经是中文的行原样返回；只有数字/符号/无意义的行直接丢掉。
+5. 同一句被 OCR 拆成多行时按原顺序逐行翻译，不要合并、不要漏行、不要改顺序。
+只输出 JSON，不要任何额外文字：
+{"lines":[{"src":"原文照抄","zh":"简体中文译文"}]}
+lines 的数量和顺序与输入的行一一对应。"""
+
+    /**
+     * 实时翻译：一次把这一轮**新出现**的行翻成中文。
+     *
+     * 只发新句子是实时模式的关键——屏幕上静止的 HUD 每秒都在被 OCR 出来，
+     * 全量重发既慢又烧钱，还会因为模型每次措辞不同让译文在原地抖动。
+     */
+    suspend fun translateLiveLines(lines: List<String>, prefs: PreferencesManager): Result<List<LinePair>> {
+        // 整行都是中文的不要送去翻——翻出来还是中文，白花钱还会在画面上多贴一条。
+        //
+        // 注意：过滤会打乱与入参的对应关系，所以这里保留**原始顺序和条数**，
+        // 中文行留一个空位占着。这样调用方按下标取译文永远对得上，
+        // 空位就代表"这行不需要翻译"。
+        val cleaned = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return Result.success(emptyList())
+        val toTranslate = cleaned.filter { !GameText.isChineseLine(it) }
+        if (toTranslate.isEmpty()) return Result.success(emptyList())
+        val userText = GameText.requestText(toTranslate)
+        val raw: Result<String> = if (prefs.getTextProvider() == TextProvider.GEMINI) {
+            GeminiApiClient.postProcessText(
+                inputText = userText,
+                apiKey = prefs.getEffectiveApiKey(),
+                preset = CleanupPreset.CUSTOM,
+                customPrompt = livePrompt
+            )
+        } else {
+            OpenAiCompatibleClient.complete(
+                baseUrl = prefs.getTextBaseUrl(),
+                apiKey = prefs.getTextApiKey(),
+                model = prefs.getTextModel(),
+                systemPrompt = livePrompt,
+                userText = userText
+            )
+        }
+        return raw.mapCatching { text ->
+            // 解析出来的译文是按 toTranslate 的顺序排的，要摊回原始顺序去。
+            val parsed = GameText.parse(text, toTranslate)
+            val out = ArrayList<LinePair>(cleaned.size)
+            var pi = 0
+            for (line in cleaned) {
+                if (GameText.isChineseLine(line)) {
+                    out.add(LinePair(line, ""))
+                } else {
+                    out.add(parsed.getOrNull(pi) ?: LinePair(line, ""))
+                    pi++
+                }
+            }
+            out
+        }
+    }
+
+
+    /**
      * 游戏/视频画面文字批量翻译：一次请求把所有 OCR 行翻成中文，返回 原文+译文 列表。
      * 只发文字，不发截图；图片识别在本机 OCR 完成。
      */

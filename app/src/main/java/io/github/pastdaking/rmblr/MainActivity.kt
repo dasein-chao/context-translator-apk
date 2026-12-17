@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
      */
     private var whatsNew: ChangelogEntry? = null
 
-    /** True when we were launched by tapping the "语境翻译有新版本" notification. */
+    /** True when we were launched by tapping the "看哪翻哪有新版本" notification. */
     private var openedForUpdate = false
 
     /**
@@ -238,7 +238,7 @@ class MainActivity : ComponentActivity() {
                             // does nothing is worse than one that gives you the link.
                             if (!openUrl(this@MainActivity, newRelease.downloadUrl)) {
                                 copyToClipboard(
-                                    this@MainActivity, "语境翻译 下载", newRelease.downloadUrl
+                                    this@MainActivity, "看哪翻哪 下载", newRelease.downloadUrl
                                 )
                             }
                             showUpdate = false
@@ -407,7 +407,7 @@ private fun MicPermissionBanner(onGrant: () -> Unit) {
             )
             Spacer(Modifier.width(Space.md))
             Text(
-                text = "语境翻译需要使用麦克风。",
+                text = "看哪翻哪需要使用麦克风。",
                 color = TextHigh,
                 style = MaterialTheme.typography.bodySmall
             )

@@ -55,7 +55,7 @@ import kotlinx.coroutines.withContext
 private fun copyToClipboard(ctx: Context, text: String) {
     runCatching {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("语境翻译", text))
+        cm.setPrimaryClip(ClipData.newPlainText("看哪翻哪", text))
     }
 }
 

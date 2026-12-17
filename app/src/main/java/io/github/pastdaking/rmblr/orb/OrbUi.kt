@@ -716,6 +716,7 @@ fun TranslateChoiceSheet(
     onScreen: () -> Unit,
     onClipboard: () -> Unit,
     onGame: () -> Unit = {},
+    onLive: () -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -781,7 +782,19 @@ fun TranslateChoiceSheet(
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Text("游戏 / 视频画面", color = TextHigh, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text("截屏认出画面里的英文并翻成中文，不用复制；图片只在本机识别，只把文字发给翻译模型", color = TextMid, fontSize = 12.sp)
+                Text("截屏认出画面里的外语并翻成中文，不用复制；图片只在本机识别，只把文字发给翻译模型", color = TextMid, fontSize = 12.sp)
+            }
+            Box(modifier = Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CutCornerShape(12.dp))
+                    .background(Raised)
+                    .clickable { onLive() }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text("实时翻译（持续）", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("开了就一直扫画面，新出现的文字立刻翻成中文；译文浮在原文旁边，不挡你操作", color = TextMid, fontSize = 12.sp)
             }
             Box(modifier = Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

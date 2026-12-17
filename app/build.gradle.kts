@@ -119,7 +119,13 @@ dependencies {
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   // 游戏/视频画面翻译：本机离线 OCR（拉丁字母模型，随 APK 打包，不走 Google Play 服务）
+  // 本机离线 OCR：四个识别器都随包打进来，不联网、不走 Play 服务。
+  // 拉丁模型覆盖英文/法/德/西/俄等所有拉丁字母语言（英文游戏最常用，最快）；
+  // 日文、韩文、中文各有自己的模型，App 会自动判断画面用的是哪种。
   implementation("com.google.mlkit:text-recognition:16.0.1")
+  implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
+  implementation("com.google.mlkit:text-recognition-korean:16.0.1")
+  implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

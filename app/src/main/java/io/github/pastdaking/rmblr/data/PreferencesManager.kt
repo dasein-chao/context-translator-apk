@@ -365,6 +365,25 @@ class PreferencesManager private constructor(context: Context) {
     fun isAutoCapitalizeEnabled(): Boolean = prefs.getBoolean("auto_capitalize", true)
     fun setAutoCapitalizeEnabled(enabled: Boolean) = prefs.edit().putBoolean("auto_capitalize", enabled).apply()
 
+    // ---- 实时翻译 ---------------------------------------------------------
+    //
+    // 扫描间隔：档位而不是毫秒，因为"更快"和"更省电"之间的取舍对每个人
+    // 都不一样——有人打剧情游戏需要即时，有人看视频不在乎慢半拍。
+
+    /** 扫描间隔档位：0=快(1.2s) 1=中(2s) 2=慢(3.5s)。 */
+    fun getLiveIntervalIndex(): Int = prefs.getInt("live_interval_index", 1).coerceIn(0, 2)
+
+    fun setLiveIntervalIndex(index: Int) {
+        prefs.edit().putInt("live_interval_index", index.coerceIn(0, 2)).apply()
+    }
+
+    /** 识别语种：auto / latin / japanese / korean / chinese。 */
+    fun getLiveOcrScript(): String = prefs.getString("live_ocr_script", "auto") ?: "auto"
+
+    fun setLiveOcrScript(script: String) {
+        prefs.edit().putString("live_ocr_script", script).apply()
+    }
+
     // ---- 语境记忆的存放位置（和网页版共用一份） -----------------------------
     // 填了 GitHub Token 就直连私有仓库 latest.json；留空就用内置云端表。
 

@@ -428,7 +428,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                             OrbState.setPhase(OrbPhase.IDLE)
                             cancelledByHold = true
                         } else {
-                            // 语境翻译：长按不再弹英文扇区菜单（用不到，误触只会困惑）。
+                            // 看哪翻哪：长按不再弹英文扇区菜单（用不到，误触只会困惑）。
                             haptic(10)
                         }
                     }
@@ -688,6 +688,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                     onScreen = { chooseSource(true) },
                     onClipboard = { chooseSource(false) },
                     onGame = { startGameTranslate() },
+                    onLive = { startLiveTranslate() },
                     onDismiss = { cancelChoice() }
                 )
             } else if (menuOpen) {
@@ -1038,6 +1039,26 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     }
 
     /**
+     * 开实时翻译：切到 [LiveTranslateService]。
+     *
+     * 之所以是**另一个服务**，是因为聊天浮层要吃你的点击（挑回复、选来源），
+     * 而实时翻译必须把触摸整个让给底下的游戏/视频。两者用不同的窗口，
+     * 一个接你的手，一个只负责显示。
+     */
+    private fun startLiveTranslate() {
+        choiceOpen = false
+        collapseWindow()
+        haptic(14)
+        runCatching {
+            LiveTranslateService.start(this)
+        }.onFailure {
+            haptic(30)
+            OrbState.setPhase(OrbPhase.FAILED, "实时翻译起不来：${it.message ?: "再试一次"}")
+        }
+    }
+
+
+    /**
      * 游戏 / 视频画面翻译：截屏 → 本机 OCR → 把识别出的英文行交给模型翻成中文 → 浮层列出来。
      * 点一次走完全程，不需要复制文字；截图只在内存里存在，识别完立刻回收。
      */
@@ -1057,7 +1078,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         val watcher = FieldWatcherService.instance
         if (watcher == null) {
             gameWorking = false
-            gameError = "无障碍服务没开：到 设置 → 无障碍 → 已下载的应用 →「语境翻译」打开，再回来点「重新截屏」。"
+            gameError = "无障碍服务没开：到 设置 → 无障碍 → 已下载的应用 →「看哪翻哪」打开，再回来点「重新截屏」。"
             expandWindow()
             return
         }
@@ -1257,7 +1278,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 }
                 OrbState.setPhase(
                     if (written) OrbPhase.DONE else OrbPhase.FAILED,
-                    if (written) null else "已复制。在无障碍里打开「语境翻译」即可自动粘贴。"
+                    if (written) null else "已复制。在无障碍里打开「看哪翻哪」即可自动粘贴。"
                 )
                 haptic(if (written) 24 else 40)
             }.onFailure { err ->
@@ -1277,7 +1298,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(channelId, "语境翻译悬浮球", NotificationManager.IMPORTANCE_MIN).apply {
+                NotificationChannel(channelId, "看哪翻哪悬浮球", NotificationManager.IMPORTANCE_MIN).apply {
                     description = "输入时保持悬浮球可用"
                 }
             )
@@ -1289,7 +1310,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
 
 
         val notification: Notification = androidx.core.app.NotificationCompat.Builder(this, channelId)
-            .setContentTitle("语境翻译")
+            .setContentTitle("看哪翻哪")
             .setContentText("点输入框时会出现悬浮球")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentIntent(open)

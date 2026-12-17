@@ -104,7 +104,7 @@ fun FeedbackSettings(
     val details = remember(attachDetails, engine) {
         if (!attachDetails) "" else buildString {
             append("\n\n---\n")
-            append("语境翻译 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n")
+            append("看哪翻哪 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n")
             append("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n")
             append("${Build.MANUFACTURER} ${Build.MODEL}\n")
             // The engine, because half of everything reported as "dictation is broken" is
@@ -168,7 +168,7 @@ fun FeedbackSettings(
             SettingRow(
                 label = "附上版本号和手机型号",
                 supporting = if (attachDetails)
-                    "语境翻译 ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}"
+                    "看哪翻哪 ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}"
                 else
                     "不附带任何设备信息",
                 trailing = {
@@ -195,7 +195,7 @@ fun FeedbackSettings(
             onClick = {
                 val url = newIssueUrl(kind, report)
                 if (!openUrl(context, url)) {
-                    copyToClipboard(context, "语境翻译反馈", report)
+                    copyToClipboard(context, "看哪翻哪反馈", report)
                 }
             },
             modifier = Modifier.fillMaxWidth().testTag("feedback_send")
@@ -204,7 +204,7 @@ fun FeedbackSettings(
         QuietAction(
             text = "复制反馈内容",
             icon = Icons.Default.ContentCopy,
-            onClick = { copyToClipboard(context, "语境翻译反馈", report) },
+            onClick = { copyToClipboard(context, "看哪翻哪反馈", report) },
             modifier = Modifier.fillMaxWidth()
         )
 

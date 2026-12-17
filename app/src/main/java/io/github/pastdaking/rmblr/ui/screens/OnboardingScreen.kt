@@ -108,7 +108,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
             when (page) {
                 0 -> Page(
                     art = { SpeakItWritesArt() },
-                    title = "语境翻译：看懂对方，回得地道",
+                    title = "看哪翻哪：看懂对方，回得地道",
                     body = "在聊天软件里点一下输入框，屏幕边上会出现悬浮球。点球先把对方发来的消息翻成中文、讲清关键词和潜台词，再给你 3 条地道英文回复，点一条直接填进输入框。"
                 )
                 1 -> Page(
@@ -496,7 +496,7 @@ private fun PermissionsPage() {
         Spacer(Modifier.height(Space.md))
 
         PermissionCard(
-            title = "无障碍权限：语境翻译悬浮球",
+            title = "无障碍权限：看哪翻哪悬浮球",
             body = "在「已下载的应用 / 已安装的服务」里找到它并打开：用来读当前输入框和把选中的回复填进去。",
             granted = canWatch,
             onOpen = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -567,7 +567,7 @@ private fun ApiKeyPage() {
         Text("最后一步：填 Key", color = TextHigh, style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(Space.md))
         Text(
-            text = "语境翻译直接用你自己的模型 Key，不经过我们的服务器，也不需要注册账号。这里可以先填 Gemini Key（给语音听写用，不填也可以）；语境翻译的 Key 进 App 后在「设置 → 模型和 Key → 翻译引擎」里选服务并填好。",
+            text = "看哪翻哪直接用你自己的模型 Key，不经过我们的服务器，也不需要注册账号。这里可以先填 Gemini Key（给语音听写用，不填也可以）；看哪翻哪的 Key 进 App 后在「设置 → 模型和 Key → 翻译引擎」里选服务并填好。",
             color = TextMid,
             style = MaterialTheme.typography.bodyMedium
         )
@@ -630,7 +630,7 @@ private fun ApiKeyPage() {
 
         Spacer(Modifier.height(Space.sm))
         Text(
-            text = if (saved) "已保存，之后随时可以在设置里改。" else "可以先跳过，之后在设置里补；不填只影响语音听写，不影响语境翻译。",
+            text = if (saved) "已保存，之后随时可以在设置里改。" else "可以先跳过，之后在设置里补；不填只影响语音听写，不影响看哪翻哪。",
             color = if (saved) Good else TextLow,
             style = MaterialTheme.typography.bodySmall
         )

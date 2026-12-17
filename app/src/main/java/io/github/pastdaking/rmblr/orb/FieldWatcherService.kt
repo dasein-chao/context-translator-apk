@@ -461,7 +461,7 @@ class FieldWatcherService : AccessibilityService() {
     /** takeScreenshot 的失败码翻成人话，不甩数字。 */
     private fun screenshotErrorText(code: Int): String = when (code) {
         1 -> "截屏失败（系统内部错误），再点一次试试。"
-        2 -> "系统没给截屏能力：到 无障碍 → 语境翻译 先关再开一次，再回来点。"
+        2 -> "系统没给截屏能力：到 无障碍 → 看哪翻哪 先关再开一次，再回来点。"
         3 -> "截屏太频繁，等一秒再点。"
         4 -> "当前显示不支持截屏，再点一次试试。"
         5 -> "这个画面禁止截屏（安全窗口 / DRM 保护），截不到。"

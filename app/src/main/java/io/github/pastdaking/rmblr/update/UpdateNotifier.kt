@@ -49,7 +49,7 @@ object UpdateNotifier {
                 // whatever someone is doing with a heads-up banner.
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "语境翻译有新版本时通知你"
+                description = "看哪翻哪有新版本时通知你"
             }
         )
     }
@@ -96,7 +96,7 @@ object UpdateNotifier {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("语境翻译 ${release.version} 已发布")
+            .setContentTitle("看哪翻哪 ${release.version} 已发布")
             .setContentText(summary)
             // The long form so the whole first paragraph is readable once expanded,
             // rather than a single truncated line.

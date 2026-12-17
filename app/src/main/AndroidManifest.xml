@@ -76,6 +76,21 @@
 
 
         <!--
+            实时翻译。单独一个服务，因为它的窗口必须"不吃触摸"：
+            译文浮在游戏/视频上，但点击和滑动要原原本本落到下面的应用手里。
+            聊天浮层做不到这一点——它要接你的点击去挑回复。
+        -->
+        <service
+            android:name=".orb.LiveTranslateService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs an on-screen live translation overlay that must not intercept touches" />
+        </service>
+
+        <!--
             Tells the orb when you are in a text box, and writes the finished text back
             into that box. Nothing else on Android can do either of those things for an
             app you did not write.

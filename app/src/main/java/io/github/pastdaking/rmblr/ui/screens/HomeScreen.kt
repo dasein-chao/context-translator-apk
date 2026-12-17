@@ -12,12 +12,15 @@ import io.github.pastdaking.rmblr.ui.components.Radius
 import androidx.compose.foundation.horizontalScroll
 import io.github.pastdaking.rmblr.ui.components.ScreenHeader
 import io.github.pastdaking.rmblr.ui.components.PanelTone
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import io.github.pastdaking.rmblr.ui.components.RmblrSheet
 import io.github.pastdaking.rmblr.ui.components.LanguageEntry
 import io.github.pastdaking.rmblr.data.SUGGESTED_LANGUAGES
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Language
 import io.github.pastdaking.rmblr.ui.components.ValueRow
 import io.github.pastdaking.rmblr.ui.components.SheetOption
 import io.github.pastdaking.rmblr.ui.components.SheetOptions
@@ -70,12 +73,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import io.github.pastdaking.rmblr.ai.DictationController
@@ -90,6 +95,8 @@ import io.github.pastdaking.rmblr.orb.FieldWatcherService
 import io.github.pastdaking.rmblr.orb.Orb
 import io.github.pastdaking.rmblr.orb.OrbPhase
 import io.github.pastdaking.rmblr.orb.OrbPrefs
+import io.github.pastdaking.rmblr.orb.LiveStatusPanel
+import io.github.pastdaking.rmblr.orb.LiveTranslateService
 import io.github.pastdaking.rmblr.orb.OrbOverlayService
 import io.github.pastdaking.rmblr.ui.components.Hairline
 import io.github.pastdaking.rmblr.ui.components.LiveWaveformVisualizer
@@ -184,6 +191,11 @@ fun HomeScreen(
     var idleAfter by remember { mutableIntStateOf(orbPrefs.idleAfterSeconds) }
     var idleOpacity by remember { mutableFloatStateOf(orbPrefs.idleOpacity) }
     var keyboardOnly by remember { mutableStateOf(orbPrefs.requireKeyboard) }
+    var liveInterval by remember { mutableIntStateOf(prefsManager.getLiveIntervalIndex()) }
+    var liveScript by remember { mutableStateOf(prefsManager.getLiveOcrScript()) }
+    // 实时翻译服务是独立进程里的独立服务，这里只能记一个"我开的"状态。
+    // 回 App 时问一下服务还在不在，不在就把按钮切回"开始"。
+    var liveRunning by remember { mutableStateOf(false) }
 
     var canOverlay by remember { mutableStateOf(false) }
     var canWatch by remember { mutableStateOf(false) }
@@ -194,6 +206,7 @@ fun HomeScreen(
                 canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
                     Settings.canDrawOverlays(context)
                 canWatch = accessibilityEnabled(context)
+                liveRunning = LiveTranslateService.isRunning(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -249,7 +262,7 @@ fun HomeScreen(
             .testTag("home_screen_content")
     ) {
         ScreenHeader(
-            title = "语境翻译",
+            title = "看哪翻哪",
             subtitle = if (ready) "好了。去聊天 App 点输入框，点悬浮球选来源就能翻。"
                        else "还差两项权限，按下面顺序开。"
         )
@@ -286,7 +299,7 @@ fun HomeScreen(
                 supporting = if (canWatch) {
                     "已开启。点输入框时出球，点候选直接填进输入框。"
                 } else {
-                    "到无障碍列表里打开「语境翻译悬浮球」"
+                    "到无障碍列表里打开「看哪翻哪悬浮球」"
                 },
                 icon = if (canWatch) Icons.Default.CheckCircle else Icons.Default.Accessibility,
                 iconTint = if (canWatch) Good else TextLow,
@@ -364,6 +377,110 @@ fun HomeScreen(
                     )
                 }
             )
+
+            Hairline(Modifier.padding(vertical = Space.md))
+
+            // 实时翻译：不用复制、不用截图、不用离开当前画面。
+            // 开了它就一直扫屏幕，新出现的文字立刻翻成中文贴在原文旁边。
+            SectionLabel("实时翻译")
+
+            Panel {
+                LiveStatusPanel(
+                    running = liveRunning,
+                    intervalSeconds = LiveTranslateService.INTERVALS[liveInterval.coerceIn(0, 2)] / 1000,
+                    lineCount = 0,
+                    onStart = {
+                        LiveTranslateService.start(context)
+                        liveRunning = true
+                    },
+                    onStop = {
+                        LiveTranslateService.stop(context)
+                        liveRunning = false
+                    }
+                )
+
+                Hairline(Modifier.padding(vertical = Space.md))
+
+                SettingRow(
+                    label = "扫描间隔",
+                    supporting = LiveTranslateService.INTERVAL_LABELS[liveInterval.coerceIn(0, 2)] +
+                        "。越快越跟手，也越费电。",
+                    icon = Icons.Default.Speed,
+                    trailing = {
+                        Row {
+                            LiveTranslateService.INTERVAL_LABELS.forEachIndexed { i, label ->
+                                val short = label.substringBefore("（")
+                                Text(
+                                    text = short,
+                                    color = if (liveInterval == i) Ink else TextMid,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(CutCornerShape(6.dp))
+                                        .background(if (liveInterval == i) Accent else Raised)
+                                        .clickable {
+                                            liveInterval = i
+                                            prefsManager.setLiveIntervalIndex(i)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                                if (i < LiveTranslateService.INTERVAL_LABELS.size - 1) {
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                            }
+                        }
+                    }
+                )
+
+                Hairline(Modifier.padding(vertical = Space.md))
+
+                SettingRow(
+                    label = "画面语言",
+                    supporting = when (liveScript) {
+                        "latin" -> "英文、法语、德语、西班牙语、俄语等所有拉丁字母语言"
+                        "japanese" -> "日文（假名 + 汉字）"
+                        "korean" -> "韩文"
+                        "chinese" -> "中文"
+                        else -> "自动：先认英文，认不出再试日/韩/中；认出来之后就一直用它"
+                    },
+                    icon = Icons.Default.Language,
+                    trailing = {
+                        Row {
+                            listOf(
+                                "auto" to "自动",
+                                "latin" to "拉丁",
+                                "japanese" to "日",
+                                "korean" to "韩"
+                            ).forEach { (key, short) ->
+                                Text(
+                                    text = short,
+                                    color = if (liveScript == key) Ink else TextMid,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(CutCornerShape(6.dp))
+                                        .background(if (liveScript == key) Accent else Raised)
+                                        .clickable {
+                                            liveScript = key
+                                            prefsManager.setLiveOcrScript(key)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                        }
+                    }
+                )
+
+                Spacer(Modifier.height(Space.md))
+
+                Text(
+                    text = "实时翻译会自己开一个浮层，译文贴在原文旁边，" +
+                        "那层不接收触摸——游戏、视频照常操作。顶部会有一条窄条，用来暂停或关闭。",
+                    color = TextMid,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
 
             Hairline(Modifier.padding(vertical = Space.md))
 
@@ -452,7 +569,7 @@ fun HomeScreen(
 
         Panel {
             Text(
-                text = "双击悬浮球切到语音翻译，长按展开语言扇区，滑动选一个，说完就按那种语言写出来。语境翻译用不到这一块。",
+                text = "双击悬浮球切到语音翻译，长按展开语言扇区，滑动选一个，说完就按那种语言写出来。看哪翻哪用不到这一块。",
                 color = TextMid,
                 style = MaterialTheme.typography.bodySmall
             )

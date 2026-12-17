@@ -352,7 +352,7 @@ private fun VoiceSettings(prefsManager: PreferencesManager) {
             )
             Spacer(Modifier.height(Space.md))
             Text(
-                text = "这一项只影响听写/语音翻译：把你说的话翻成哪种语言。悬浮球的语境翻译不用它——它读懂对方消息后直接给你英文回复。要中文就点 Chinese 或输入 Chinese。",
+                text = "这一项只影响听写/语音翻译：把你说的话翻成哪种语言。悬浮球的看哪翻哪不用它——它读懂对方消息后直接给你英文回复。要中文就点 Chinese 或输入 Chinese。",
                 color = TextMid,
                 style = MaterialTheme.typography.bodySmall
             )

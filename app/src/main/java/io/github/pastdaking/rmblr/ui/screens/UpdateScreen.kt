@@ -104,8 +104,8 @@ fun UpdatesSettings(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (available != null) "语境翻译 ${available.version} 可以更新了"
-                        else "语境翻译 ${repo.installedVersion}",
+                        text = if (available != null) "看哪翻哪 ${available.version} 可以更新了"
+                        else "看哪翻哪 ${repo.installedVersion}",
                         color = TextHigh,
                         style = MaterialTheme.typography.titleLarge
                     )
@@ -204,7 +204,7 @@ fun UpdatesSettings(
             onDownload = {
                 UpdateNotifier.dismiss(context)
                 if (!openUrl(context, open.release.downloadUrl)) {
-                    copyToClipboard(context, "语境翻译下载链接", open.release.downloadUrl)
+                    copyToClipboard(context, "看哪翻哪下载链接", open.release.downloadUrl)
                 }
                 sheet = null
             },
@@ -270,7 +270,7 @@ fun UpdateAvailableSheet(
     onSkip: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    RmblrSheet(title = "语境翻译 ${release.version}", onDismiss = onDismiss) {
+    RmblrSheet(title = "看哪翻哪 ${release.version}", onDismiss = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = release.title,
