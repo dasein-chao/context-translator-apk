@@ -354,6 +354,31 @@ class FieldWatcherService : AccessibilityService() {
     }
 
     /**
+     * 这次为什么没读到？给用户一句能照着做的话。
+     *
+     * 读屏读不到有几种常见原因，说清楚是哪一种，用户才知道该做什么——而不是看到
+     * 一句"没读到"就以为应用坏了。
+     */
+    fun readScreenHint(): String {
+        val own = packageName
+        val hasService = isRunning()
+        if (!hasService) {
+            return "无障碍服务没在运行。到 设置 → 无障碍 → 看哪翻哪 打开它，再点一次。"
+        }
+        val root = runCatching { rootInActiveWindow }.getOrNull()
+        if (root == null) {
+            return "读不到当前窗口。先回到聊天窗口，让对方的消息显示在屏幕上，再点一次。"
+        }
+        val pkg = root.packageName?.toString().orEmpty()
+        root.recycle()
+        if (pkg == own) {
+            return "读到的还是看哪翻哪自己的窗口。退回聊天窗口再点一次。"
+        }
+        return "读到这个应用但没读到文字。聊天软件只把屏幕上显示着的消息交给系统，" +
+            "消息在更早的位置（要往上滚）就读不到。滚一下让对方的话露出来，再点「重新读一次屏」。"
+    }
+
+    /**
      * 把节点树摊平成一行行文字，每行带它在屏幕上的位置。
      *
      * 只取叶子节点（有子节点的容器不重复收），但有三个地方以前把人消息弄丢了：

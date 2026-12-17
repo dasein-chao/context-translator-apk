@@ -800,11 +800,14 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             return
         }
 
-        // 读屏没读到：说清楚，并给出用剪贴板的选项，但绝不偷偷替用户换来源。
+        // 读屏没读到：说清楚原因，并给出用剪贴板的选项，但绝不偷偷替用户换来源。
         bubbleWorking = false
         bubbleFromScreen = true
-        bubbleNotice = "没读到屏幕上的消息。可能是这一屏没有可读的文字、消息在更早的位置，" +
-            "或者聊天窗口没在屏幕上。如果上面那条回复是你刚复制的，可以用「改用剪贴板」。"
+        bubbleNotice = runCatching {
+            FieldWatcherService.instance?.readScreenHint()
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+            ?: "没读到屏幕上的消息。确认一下聊天窗口在屏幕上、对方的话能看见，" +
+                "再不行就用「改用剪贴板」。"
     }
 
     /** 回退路线：从剪贴板读对方消息（屏幕上读不到文字时用，或用户手动点「改用剪贴板」）。 */
@@ -855,8 +858,11 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         } else {
             bubbleWorking = false
             bubbleFromScreen = true
-            bubbleNotice = "还是没读到屏幕上的消息。确认一下聊天窗口在屏幕上、消息能看见，" +
-                "再不行就用「改用剪贴板」。"
+            bubbleNotice = runCatching {
+                FieldWatcherService.instance?.readScreenHint()
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+                ?: "还是没读到屏幕上的消息。确认一下聊天窗口在屏幕上、消息能看见，" +
+                    "再不行就用「改用剪贴板」。"
         }
     }
 
