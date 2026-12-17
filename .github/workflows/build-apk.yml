@@ -95,6 +95,16 @@ jobs:
       - name: Rename APK
         run: cp app/build/outputs/apk/release/*.apk context-translator.apk
 
+      # 包体积报告：四个 OCR 模型是体积大头，得看清钱花在哪。
+      - name: APK 体积构成
+        run: |
+          echo "== APK 总大小 =="
+          ls -lh context-translator.apk | awk '{print $5}'
+          echo "== 各顶层目录占用 =="
+          unzip -l context-translator.apk | awk 'NR>3 && NF==4 {split($4,a,"/"); s[a[1]]+=$1} END {for (k in s) printf "%10.1f MB  %s\n", s[k]/1048576, k}' | sort -rn | head -12
+          echo "== 最大的 15 个文件 =="
+          unzip -l context-translator.apk | awk 'NR>3 && NF==4 {print $1, $4}' | sort -rn | head -15
+
       - name: Publish release with APK
         uses: softprops/action-gh-release@v2
         with:

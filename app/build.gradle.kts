@@ -34,6 +34,13 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+    // OCR 识别器是本地原生库，按 ABI 各打一份。x86（32 位 Intel）早就没人用了，
+    // 去掉它能省下可观的一截包体积；arm64-v8a 覆盖现在的手机，armeabi-v7a 兜底老机器，
+    // x86_64 留着给模拟器。
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    }
+
     // Optional build-time Gemini key, for a personal build that ships ready to use.
     // Normally this stays empty and the app asks for a key on first run, storing it on
     // the device. Set GEMINI_API_KEY in local.properties (gitignored) or the environment.
