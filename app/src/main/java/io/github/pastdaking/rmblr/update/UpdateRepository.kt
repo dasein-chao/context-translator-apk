@@ -113,7 +113,7 @@ class UpdateRepository private constructor(context: Context) {
                 }
             },
             onFailure = { error ->
-                UpdateStatus.Failed(error.message ?: "Could not reach GitHub.")
+                UpdateStatus.Failed(error.message ?: "连不上 GitHub，检查网络。")
             }
         )
         _status.value = status

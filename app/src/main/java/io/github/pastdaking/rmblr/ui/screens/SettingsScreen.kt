@@ -111,12 +111,12 @@ private enum class SettingsGroup(
     val blurb: String,
     val icon: ImageVector
 ) {
-    VOICE("Models & keys", "Who does the listening and the translating, and their keys", Icons.Default.RecordVoiceOver),
-    APPEARANCE("Appearance", "Light, dark, OLED black, wallpaper colours", Icons.Default.Palette),
-    TYPING("Typing", "Vibration and capitalisation", Icons.Default.Keyboard),
-    BACKUP("Memory backup", "Share one memory with the web app through a private GitHub repo", Icons.Default.Lock),
-    UPDATES("Updates", "What version you are on, and whether there is a newer one", Icons.Default.SystemUpdate),
-    FEEDBACK("Feedback", "Tell whoever builds this what is broken or missing", Icons.Default.ChatBubbleOutline)
+    VOICE("模型和 Key", "选择听写和翻译用哪个服务，并填好 Key", Icons.Default.RecordVoiceOver),
+    APPEARANCE("外观", "浅色、深色、纯黑、跟随壁纸取色", Icons.Default.Palette),
+    TYPING("输入", "按键震动和句首自动大写", Icons.Default.Keyboard),
+    BACKUP("记忆备份", "通过 GitHub 私有仓库和网页版共用同一份记忆", Icons.Default.Lock),
+    UPDATES("更新", "查看当前版本，以及有没有新版本", Icons.Default.SystemUpdate),
+    FEEDBACK("反馈", "哪里坏了、缺什么，告诉开发者", Icons.Default.ChatBubbleOutline)
 }
 
 @Composable
@@ -143,8 +143,8 @@ fun SettingsScreen(
 
         if (group == null) {
             ScreenHeader(
-                title = "Settings",
-                subtitle = "Set the first three once, then you can forget this page exists."
+                title = "设置",
+                subtitle = "第一次把模型和 Key 设好，以后基本不用再进来。"
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -157,8 +157,8 @@ fun SettingsScreen(
                 // seen-it flag is only read when setContent runs.
                 val context = LocalContext.current
                 ValueRow(
-                    label = "Walkthrough",
-                    value = "Show it again",
+                    label = "新手引导",
+                    value = "再看一遍",
                     onClick = {
                         OnboardingPrefs(context).done = false
                         (context as? android.app.Activity)?.recreate()
@@ -176,7 +176,7 @@ fun SettingsScreen(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back to settings",
+                    contentDescription = "返回设置",
                     tint = TextMid,
                     modifier = Modifier.size(20.dp)
                 )
@@ -260,7 +260,7 @@ private fun VoiceSettings(prefsManager: PreferencesManager) {
 
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         ValueRow(
-            label = "听写（语音）",
+            label = "听写引擎（语音）",
             value = engine.label,
             supporting = "${engine.provider.label}${if (dictationReady) "" else " — 还没填 Key"}",
             valueTint = if (dictationReady) Accent else Alert,
@@ -274,12 +274,12 @@ private fun VoiceSettings(prefsManager: PreferencesManager) {
             onClick = { sheet = OpenSheet.TRANSLATION }
         )
         ValueRow(
-            label = "Language you speak",
-            value = language.ifBlank { "Auto" },
+            label = "我说的语言",
+            value = language.ifBlank { "自动识别" },
             onClick = { sheet = OpenSheet.LANGUAGE }
         )
         ValueRow(
-            label = "Translate into",
+            label = "翻译成（仅听写/语音用）",
             value = target,
             onClick = { sheet = OpenSheet.TARGET }
         )
@@ -328,17 +328,16 @@ private fun VoiceSettings(prefsManager: PreferencesManager) {
             onDismiss = { sheet = null }
         )
 
-        OpenSheet.LANGUAGE -> RmblrSheet("Language you speak", { sheet = null }) {
+        OpenSheet.LANGUAGE -> RmblrSheet("我说的语言", { sheet = null }) {
             LanguageEntry(
                 value = language,
                 onValueChange = { prefsManager.setSpokenLanguage(it) },
                 suggestions = SUGGESTED_LANGUAGES,
-                placeholder = "Leave blank for auto"
+                placeholder = "留空 = 自动识别"
             )
             Spacer(Modifier.height(Space.lg))
             Text(
-                text = "Type any language — it is only a name passed to the model, so it does not " +
-                    "have to be on anyone's supported list. Blank means work it out.",
+                text = "直接填语言名就行；留空表示让模型自己判断。",
                 color = TextMid,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -349,7 +348,7 @@ private fun VoiceSettings(prefsManager: PreferencesManager) {
                 value = target,
                 onValueChange = { prefsManager.setTranslateTarget(it) },
                 suggestions = SUGGESTED_LANGUAGES,
-                placeholder = "English"
+                placeholder = "English（填要翻成的语言名）"
             )
             Spacer(Modifier.height(Space.md))
             Text(
@@ -434,7 +433,7 @@ private fun ModelSheet(
                 textStyle = MaterialTheme.typography.bodyMedium,
                 colors = fieldColors(),
                 placeholder = {
-                    Text("https://api.example.com/v1", color = TextLow, style = MaterialTheme.typography.bodyMedium)
+                    Text("接口地址，例：https://api.example.com/v1", color = TextLow, style = MaterialTheme.typography.bodyMedium)
                 }
             )
         }
@@ -451,7 +450,7 @@ private fun ModelSheet(
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium,
                 colors = fieldColors(),
-                placeholder = { Text("model name", color = TextLow, style = MaterialTheme.typography.bodyMedium) }
+                placeholder = { Text("模型名，例：deepseek-chat", color = TextLow, style = MaterialTheme.typography.bodyMedium) }
             )
         }
 
@@ -459,7 +458,7 @@ private fun ModelSheet(
         Text(viewing.note, color = TextMid, style = MaterialTheme.typography.bodySmall)
 
         Spacer(Modifier.height(Space.xl))
-        SectionLabel("${viewing.label} models")
+        SectionLabel("${viewing.label} 的模型")
 
         SheetOptions {
             modelsFor(viewing).forEach { choice ->
@@ -573,7 +572,7 @@ private fun AppearanceSettings() {
         Spacer(Modifier.height(Space.lg))
         Panel {
             SettingRow(
-                label = "Match my wallpaper",
+                label = "跟随壁纸取色",
                 icon = Icons.Default.Palette,
                 trailing = {
                     Switch(
@@ -585,9 +584,7 @@ private fun AppearanceSettings() {
             )
             Spacer(Modifier.height(Space.md))
             Text(
-                text = "Material You: the app takes its colours from your wallpaper, the way " +
-                    "Android's own apps do. OLED black keeps its true black background and " +
-                    "borrows only the accent.",
+                text = "Android 12 以上：界面颜色跟着壁纸走（需要系统支持）。纯黑主题只借用强调色，底色保持纯黑。",
                 color = TextMid,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -604,7 +601,7 @@ private fun TypingSettings(prefsManager: PreferencesManager) {
 
     Panel {
         SettingRow(
-            label = "Vibrate on keypress",
+            label = "按键震动",
             icon = Icons.Default.Vibration,
             trailing = {
                 Switch(
@@ -621,7 +618,7 @@ private fun TypingSettings(prefsManager: PreferencesManager) {
         Hairline(Modifier.padding(vertical = Space.md))
 
         SettingRow(
-            label = "Capitalise sentences",
+            label = "句首自动大写",
             icon = Icons.Default.Keyboard,
             trailing = {
                 Switch(
@@ -650,11 +647,11 @@ private fun BackupSettings(prefsManager: PreferencesManager) {
     var token by remember { mutableStateOf(prefsManager.getGhToken()) }
 
     Panel {
-        SectionLabel("GitHub private repo")
+        SectionLabel("GitHub 私有仓库")
         OutlinedTextField(
             value = repo,
             onValueChange = { repo = it; prefsManager.setGhRepo(it) },
-            placeholder = { Text("owner/repo  (default: dasein-chao/context-translator-data)", color = TextLow, style = MaterialTheme.typography.bodyMedium) },
+            placeholder = { Text("仓库名，格式 owner/repo（留空默认用 dasein-chao/context-translator-data）", color = TextLow, style = MaterialTheme.typography.bodyMedium) },
             modifier = Modifier.fillMaxWidth().testTag("gh_repo_input"),
             singleLine = true,
             shape = RoundedCornerShape(Radius.control),
@@ -665,7 +662,7 @@ private fun BackupSettings(prefsManager: PreferencesManager) {
         OutlinedTextField(
             value = token,
             onValueChange = { token = it; prefsManager.setGhToken(it) },
-            placeholder = { Text("GitHub token (fine-grained, Contents read & write)", color = TextLow, style = MaterialTheme.typography.bodyMedium) },
+            placeholder = { Text("GitHub Token（fine-grained，只给 Contents 读写权限）", color = TextLow, style = MaterialTheme.typography.bodyMedium) },
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth().testTag("gh_token_input"),
             singleLine = true,
@@ -675,7 +672,7 @@ private fun BackupSettings(prefsManager: PreferencesManager) {
         )
         Spacer(Modifier.height(Space.sm))
         StatusText(
-            text = "留空 = 用内置云端备份。填了 = 和网页共用这份私有仓库里的记忆（latest.json）：生成前拉对象背景和最近对话，点选回复后把这一轮写回去。",
+            text = "留空 = 用内置云端备份（和网页版共用同一份）。填了 = 改走这个私有仓库里的 latest.json：生成前拉对象背景和最近对话，点选回复后把这一轮写回去。",
             color = TextMid
         )
     }

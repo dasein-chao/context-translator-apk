@@ -91,7 +91,7 @@ object GeminiApiClient {
     ): Result<Pair<String, String>> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
-                IllegalStateException("No Gemini key set. Add one in Settings.")
+                IllegalStateException("还没填 Gemini Key，去「设置 → 模型和 Key」填一个。")
             )
         }
 
@@ -103,7 +103,7 @@ object GeminiApiClient {
             attempt.onFailure { lastError = it }
         }
         return@withContext Result.failure(
-            lastError ?: IllegalStateException("Transcription failed on every model.")
+            lastError ?: IllegalStateException("所有模型都转写失败，检查网络或 Key。")
         )
     }
 
@@ -201,7 +201,7 @@ object GeminiApiClient {
 
             val text = parseGeneratedText(responseBody)
             if (text.isBlank()) {
-                return@withContext Result.failure(Exception("No speech detected in audio."))
+                return@withContext Result.failure(Exception("录音里没听出说话声。"))
             }
 
             Result.success(Pair(text, text))
@@ -219,7 +219,7 @@ object GeminiApiClient {
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
-                IllegalStateException("Gemini API Key is missing. Please add your key in Settings.")
+                IllegalStateException("还没填 Gemini Key，去「设置 → 模型和 Key」填一个。")
             )
         }
         if (inputText.isBlank()) {
@@ -298,7 +298,7 @@ object GeminiApiClient {
         // model instead: the key is what we are actually checking.
         val model = if (LiveTranscriptionSession.isStreamingModel(requestedModel)) POLISH_MODEL else requestedModel
         if (apiKey.isBlank()) {
-            return@withContext Result.failure(IllegalArgumentException("API Key cannot be empty."))
+            return@withContext Result.failure(IllegalArgumentException("API Key 不能为空。"))
         }
 
         try {
@@ -331,7 +331,7 @@ object GeminiApiClient {
                 return@withContext Result.failure(Exception(errorMsg))
             }
 
-            Result.success("Connection successful! Gemini model ($model) is active.")
+            Result.success("连接成功，Gemini 模型（$model）可用。")
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -363,11 +363,11 @@ object GeminiApiClient {
             val error = root.optJSONObject("error")
             if (error != null) {
                 val message = error.optString("message", "HTTP $code")
-                return "Gemini API Error ($code): $message"
+                return "Gemini 接口出错（$code）：$message"
             }
         } catch (e: Exception) {
             // Ignore
         }
-        return "Gemini API Error (HTTP $code)"
+        return "Gemini 接口出错（HTTP $code）"
     }
 }

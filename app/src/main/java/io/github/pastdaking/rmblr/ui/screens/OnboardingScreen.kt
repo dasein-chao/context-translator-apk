@@ -101,38 +101,23 @@ class OnboardingPrefs(context: Context) {
 fun OnboardingScreen(onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val pager = rememberPagerState(pageCount = { 7 })
+    val pager = rememberPagerState(pageCount = { 4 })
 
     Column(modifier = Modifier.fillMaxSize().background(Ink)) {
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
             when (page) {
                 0 -> Page(
                     art = { SpeakItWritesArt() },
-                    title = "Speak. It writes.",
-                    body = "RMBLR turns what you say into clean, finished text, straight into whatever you were typing in. It can translate as it goes. No copying, no pasting."
+                    title = "语境翻译：看懂对方，回得地道",
+                    body = "在聊天软件里点一下输入框，屏幕边上会出现悬浮球。点球先把对方发来的消息翻成中文、讲清关键词和潜台词，再给你 3 条地道英文回复，点一条直接填进输入框。"
                 )
                 1 -> Page(
                     art = { OrbArt() },
-                    title = "It shows up when you type",
-                    body = "Tap any text box in any app and the orb appears next to it. Nowhere else. It is never sitting on your home screen getting in the way."
+                    title = "点球先确认，不瞎翻",
+                    body = "点一下悬浮球会先问「翻译哪段？」：选「屏幕上的消息」读当前聊天窗口，或选「剪贴板里的文字」读你刚复制的那句；点「取消」或空白处什么都不做。气泡里还能填「我想表达的意思」和补充上下文，按你的意思重生成。"
                 )
-                2 -> Page(
-                    art = { GestureArt(cycling = true) },
-                    title = "Tap, hold, flick",
-                    body = "Tap to dictate. Hold to choose a tone from the arc. Flick straight at one to skip the menu. Double tap to switch it between writing and translating. Drag it anywhere and it stays put."
-                )
-                3 -> Page(
-                    art = { ProfileArt() },
-                    title = "It knows where you are",
-                    body = "WhatsApp gets casual. Gmail gets professional. Slack gets somewhere in between. Pick the apps and the tones once, in Profiles."
-                )
-                4 -> Page(
-                    art = { TranslateArt() },
-                    title = "Say it in one language, write it in another",
-                    body = "Double tap the orb and it turns into a translator. Hold it and the arc shows your languages instead of your tones — flick at one and what you say lands there. Copy something in an app and tap the orb to read it back in your language."
-                )
-                5 -> PermissionsPage()
-                6 -> ApiKeyPage()
+                2 -> PermissionsPage()
+                3 -> ApiKeyPage()
             }
         }
 
@@ -144,7 +129,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 .padding(bottom = Space.xxl, top = Space.lg)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.weight(1f)) {
-                repeat(7) { index ->
+                repeat(4) { index ->
                     Box(
                         modifier = Modifier
                             .size(width = if (index == pager.currentPage) 20.dp else 7.dp, height = 7.dp)
@@ -154,14 +139,14 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 }
             }
 
-            if (pager.currentPage < 6) {
-                QuietAction("Skip", onClick = onDone)
+            if (pager.currentPage < 3) {
+                QuietAction("跳过", onClick = onDone)
                 Spacer(Modifier.width(Space.sm))
-                PrimaryAction("Next", onClick = {
+                PrimaryAction("下一步", onClick = {
                     scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
                 })
             } else {
-                PrimaryAction("Start using it", onClick = onDone)
+                PrimaryAction("开始使用", onClick = onDone)
             }
         }
     }
@@ -486,10 +471,10 @@ private fun PermissionsPage() {
         modifier = Modifier.fillMaxSize().padding(horizontal = Space.xl)
     ) {
         Spacer(Modifier.height(Space.xxl))
-        Text("Two switches", color = TextHigh, style = MaterialTheme.typography.headlineMedium)
+        Text("还差两项权限", color = TextHigh, style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(Space.md))
         Text(
-            text = "Android will not let any app know you are typing, or write into another app's text box, without these. Nothing works until they are on.",
+            text = "安卓规定：没有这两项权限，任何 App 都不能知道你在输入框里、也不能把候选回复填进别的 App 的输入框。不打开就用不了。",
             color = TextMid,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center
@@ -498,8 +483,8 @@ private fun PermissionsPage() {
         Spacer(Modifier.height(Space.xxl))
 
         PermissionCard(
-            title = "Draw over other apps",
-            body = "Lets the orb sit above whatever you are typing in.",
+            title = "悬浮窗权限（显示在其他应用上层）",
+            body = "让悬浮球能浮在聊天软件上面，不被挡住。",
             granted = canOverlay,
             onOpen = {
                 context.startActivity(
@@ -511,8 +496,8 @@ private fun PermissionsPage() {
         Spacer(Modifier.height(Space.md))
 
         PermissionCard(
-            title = "RMBLR orb, under Accessibility",
-            body = "Lets it notice a text field and write your words into it.",
+            title = "无障碍权限：语境翻译悬浮球",
+            body = "在「已下载的应用 / 已安装的服务」里找到它并打开：用来读当前输入框和把选中的回复填进去。",
             granted = canWatch,
             onOpen = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         )
@@ -537,9 +522,9 @@ private fun PermissionCard(title: String, body: String, granted: Boolean, onOpen
         }
         Spacer(Modifier.width(Space.md))
         if (granted) {
-            Icon(Icons.Default.CheckCircle, contentDescription = "On", tint = Good, modifier = Modifier.size(24.dp))
+            Icon(Icons.Default.CheckCircle, contentDescription = "已开启", tint = Good, modifier = Modifier.size(24.dp))
         } else {
-            Text("Open", color = Accent, style = MaterialTheme.typography.labelLarge)
+            Text("去开启", color = Accent, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -579,10 +564,10 @@ private fun ApiKeyPage() {
 
         Spacer(Modifier.height(Space.xl))
 
-        Text("One key to finish", color = TextHigh, style = MaterialTheme.typography.headlineMedium)
+        Text("最后一步：填 Key", color = TextHigh, style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(Space.md))
         Text(
-            text = "RMBLR speaks to Gemini on your own API key. Nothing runs through a server of ours, so there is no account and no subscription, and your dictation is between you and the model. Groq, Mistral, OpenRouter and anything OpenAI-shaped work too — set those up later in Models and keys.",
+            text = "语境翻译直接用你自己的模型 Key，不经过我们的服务器，也不需要注册账号。这里可以先填 Gemini Key（给语音听写用，不填也可以）；语境翻译的 Key 进 App 后在「设置 → 模型和 Key → 翻译引擎」里选服务并填好。",
             color = TextMid,
             style = MaterialTheme.typography.bodyMedium
         )
@@ -597,16 +582,16 @@ private fun ApiKeyPage() {
                 .border(1.dp, Line, RoundedCornerShape(14.dp))
                 .padding(Space.lg)
         ) {
-            Text("Where to get one", color = TextHigh, style = MaterialTheme.typography.titleMedium)
+            Text("Gemini Key 去哪里领", color = TextHigh, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Space.sm))
             Text(
-                text = "Open Google AI Studio, sign in, then Get API key. It is free to start and takes about a minute.",
+                text = "打开 Google AI Studio，登录后点 Get API key，免费，大约一分钟。",
                 color = TextMid,
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(Space.md))
             PrimaryAction(
-                text = "Open AI Studio",
+                text = "打开 AI Studio",
                 onClick = {
                     runCatching {
                         context.startActivity(
@@ -640,12 +625,12 @@ private fun ApiKeyPage() {
                 focusedContainerColor = Raised,
                 unfocusedContainerColor = Raised
             ),
-            placeholder = { Text("Paste your key, AIzaSy...", color = TextLow, style = MaterialTheme.typography.bodyMedium) }
+            placeholder = { Text("粘贴 Gemini Key（可跳过）", color = TextLow, style = MaterialTheme.typography.bodyMedium) }
         )
 
         Spacer(Modifier.height(Space.sm))
         Text(
-            text = if (saved) "Saved. You can change it any time in Settings." else "You can add it later in Settings, but nothing will transcribe until you do.",
+            text = if (saved) "已保存，之后随时可以在设置里改。" else "可以先跳过，之后在设置里补；不填只影响语音听写，不影响语境翻译。",
             color = if (saved) Good else TextLow,
             style = MaterialTheme.typography.bodySmall
         )

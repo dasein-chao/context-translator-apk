@@ -109,12 +109,12 @@ object GitHubReleases {
                 .build()
 
             client.newCall(request).execute().use { response ->
-                if (response.code == 404) error("No releases published yet.")
-                if (response.code == 403) error("GitHub is rate limiting us. Try again later.")
-                if (!response.isSuccessful) error("GitHub returned ${response.code}.")
+                if (response.code == 404) error("还没有发布过版本。")
+                if (response.code == 403) error("GitHub 限流了，稍后再试。")
+                if (!response.isSuccessful) error("GitHub 返回错误码 ${response.code}。")
 
                 val body = response.body?.string().orEmpty()
-                if (body.isBlank()) error("GitHub returned an empty response.")
+                if (body.isBlank()) error("GitHub 返回了空内容。")
 
                 parse(JSONObject(body))
             }
@@ -123,7 +123,7 @@ object GitHubReleases {
 
     /** Visible for tests: turn one release object into a [ReleaseInfo]. */
     fun parse(json: JSONObject): ReleaseInfo {
-        val tag = json.optString("tag_name").ifBlank { error("Release has no tag.") }
+        val tag = json.optString("tag_name").ifBlank { error("这个发布没有版本号。") }
         val assets = json.optJSONArray("assets")
 
         var apkUrl: String? = null

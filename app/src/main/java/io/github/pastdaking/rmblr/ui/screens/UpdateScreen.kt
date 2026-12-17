@@ -104,8 +104,8 @@ fun UpdatesSettings(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (available != null) "RMBLR ${available.version} is out"
-                        else "RMBLR ${repo.installedVersion}",
+                        text = if (available != null) "语境翻译 ${available.version} 可以更新了"
+                        else "语境翻译 ${repo.installedVersion}",
                         color = TextHigh,
                         style = MaterialTheme.typography.titleLarge
                     )
@@ -136,14 +136,14 @@ fun UpdatesSettings(
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 if (available != null) {
                     PrimaryAction(
-                        text = "What's in it",
+                        text = "看看更新了什么",
                         icon = Icons.Default.Download,
                         onClick = { sheet = UpdateSheet.Available(available) },
                         modifier = Modifier.weight(1f)
                     )
                 } else {
                     PrimaryAction(
-                        text = if (checking) "Checking…" else "Check now",
+                        text = if (checking) "正在检查…" else "立即检查更新",
                         onClick = { if (!checking) scope.launch { repo.check(force = true) } },
                         enabled = !checking,
                         modifier = Modifier.weight(1f)
@@ -157,8 +157,8 @@ fun UpdatesSettings(
         val installedNotes = repo.currentNotes()
         if (installedNotes != null) {
             ValueRow(
-                label = "What's new in ${repo.installedVersion}",
-                value = "Read",
+                label = "${repo.installedVersion} 更新了什么",
+                value = "查看",
                 supporting = installedNotes.headline,
                 onClick = { sheet = UpdateSheet.WhatsNew(installedNotes) }
             )
@@ -166,8 +166,8 @@ fun UpdatesSettings(
 
         Panel {
             SettingRow(
-                label = "Check automatically",
-                supporting = "Once a day, and tells you when there is something new",
+                label = "自动检查更新",
+                supporting = "每天查一次，有新版本会提醒你",
                 trailing = {
                     Switch(
                         checked = auto,
@@ -183,8 +183,8 @@ fun UpdatesSettings(
             )
             Hairline()
             SettingRow(
-                label = "All releases",
-                supporting = "Every version, on GitHub",
+                label = "所有版本",
+                supporting = "在 GitHub 上看全部版本记录",
                 icon = Icons.Default.OpenInNew,
                 onClick = { openUrl(context, GitHubReleases.RELEASES_URL) }
             )
@@ -192,11 +192,7 @@ fun UpdatesSettings(
 
         Spacer(Modifier.height(Space.sm))
         Text(
-            text = "RMBLR is not on an app store, so updates arrive as an APK you install " +
-                "yourself. Android will warn you it came from an unknown source — that " +
-                "warning is about where the file came from, not what is in it. Every " +
-                "release is signed with the same key, which is what makes it install over " +
-                "the one you have instead of asking you to uninstall first.",
+            text = "这个 App 没上应用商店，所以更新是直接下载 APK 自己装。系统会提示「来源未知」——那是在说文件从哪来的，不是说文件有问题。每个版本都用同一把签名，所以可以直接覆盖安装，不用先卸载。",
             color = TextLow,
             style = MaterialTheme.typography.bodySmall
         )
@@ -208,7 +204,7 @@ fun UpdatesSettings(
             onDownload = {
                 UpdateNotifier.dismiss(context)
                 if (!openUrl(context, open.release.downloadUrl)) {
-                    copyToClipboard(context, "RMBLR download", open.release.downloadUrl)
+                    copyToClipboard(context, "语境翻译下载链接", open.release.downloadUrl)
                 }
                 sheet = null
             },
@@ -239,22 +235,22 @@ private fun statusLine(
     checking: Boolean,
     repo: UpdateRepository
 ): String = when {
-    checking -> "Asking GitHub…"
+    checking -> "正在问 GitHub…"
     status is UpdateStatus.Available ->
-        "You are on ${repo.installedVersion}" +
-            (status.release.apkSize?.let { " · $it download" } ?: "")
-    status is UpdateStatus.UpToDate -> "This is the newest release · checked ${when_(status.checkedAt)}"
+        "你当前是 ${repo.installedVersion}" +
+            (status.release.apkSize?.let { " · 下载大小 $it" } ?: "")
+    status is UpdateStatus.UpToDate -> "已经是最新版本 · 检查于 ${when_(status.checkedAt)}"
     status is UpdateStatus.Failed -> status.message
-    else -> "Not checked yet"
+    else -> "还没检查过"
 }
 
 private fun when_(millis: Long): String {
-    if (millis <= 0) return "never"
+    if (millis <= 0) return "从未"
     val ago = System.currentTimeMillis() - millis
     return when {
-        ago < 60_000 -> "just now"
-        ago < 3_600_000 -> "${ago / 60_000}m ago"
-        ago < 86_400_000 -> "${ago / 3_600_000}h ago"
+        ago < 60_000 -> "刚刚"
+        ago < 3_600_000 -> "${ago / 60_000} 分钟前"
+        ago < 86_400_000 -> "${ago / 3_600_000} 小时前"
         else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis))
     }
 }
@@ -274,7 +270,7 @@ fun UpdateAvailableSheet(
     onSkip: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    RmblrSheet(title = "RMBLR ${release.version}", onDismiss = onDismiss) {
+    RmblrSheet(title = "语境翻译 ${release.version}", onDismiss = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = release.title,
@@ -283,7 +279,7 @@ fun UpdateAvailableSheet(
             )
             release.apkSize?.let {
                 Spacer(Modifier.height(Space.xs))
-                Text("$it · APK", color = TextLow, style = MaterialTheme.typography.bodySmall)
+                Text("$it · APK 安装包", color = TextLow, style = MaterialTheme.typography.bodySmall)
             }
 
             Spacer(Modifier.height(Space.lg))
@@ -296,7 +292,7 @@ fun UpdateAvailableSheet(
             ) {
                 if (release.notes.isBlank()) {
                     Text(
-                        text = "No release notes were published for this one.",
+                        text = "这个版本没有写更新说明。",
                         color = TextMid,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -308,14 +304,14 @@ fun UpdateAvailableSheet(
             Spacer(Modifier.height(Space.xl))
 
             PrimaryAction(
-                text = "Download",
+                text = "下载并安装",
                 icon = Icons.Default.Download,
                 onClick = onDownload,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(Space.sm))
             QuietAction(
-                text = "Skip this version",
+                text = "跳过这个版本",
                 onClick = onSkip,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -336,7 +332,7 @@ fun WhatsNewSheet(
     entry: ChangelogEntry,
     onDismiss: () -> Unit
 ) {
-    RmblrSheet(title = "What's new in ${entry.version}", onDismiss = onDismiss) {
+    RmblrSheet(title = "${entry.version} 更新了什么", onDismiss = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -364,7 +360,7 @@ fun WhatsNewSheet(
                 ReleaseNotes(entry.notes)
 
                 Spacer(Modifier.height(Space.xxl))
-                SectionLabel("Where this is going")
+                SectionLabel("接下来往哪走")
                 Panel {
                     ReleaseNotes(Changelog.VISION)
                 }
@@ -372,7 +368,7 @@ fun WhatsNewSheet(
 
             Spacer(Modifier.height(Space.xl))
             PrimaryAction(
-                text = "Got it",
+                text = "知道了",
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth()
             )

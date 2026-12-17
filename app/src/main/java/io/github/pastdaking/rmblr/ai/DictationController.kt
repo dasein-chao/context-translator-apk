@@ -131,11 +131,11 @@ class DictationController(
             // We still hold the audio, so drop to the batch engine rather than losing a
             // dictation over a flaky connection.
             if (wav.size <= 200) {
-                return Result.failure(heard.exceptionOrNull() ?: IllegalStateException("Nothing recorded."))
+                return Result.failure(heard.exceptionOrNull() ?: IllegalStateException("没有录到声音。"))
             }
         }
 
-        if (wav.size <= 200) return Result.failure(IllegalStateException("Nothing recorded."))
+        if (wav.size <= 200) return Result.failure(IllegalStateException("没有录到声音。"))
 
         // ---- Groq / Mistral / OpenRouter: one endpoint shape, three hosts ----
         //
@@ -154,7 +154,7 @@ class DictationController(
             )
             heard.onFailure { return Result.failure(it) }
             val raw = heard.getOrNull()?.trim().orEmpty()
-            if (raw.isEmpty()) return Result.failure(IllegalStateException("Nothing was said."))
+            if (raw.isEmpty()) return Result.failure(IllegalStateException("没听到说话内容。"))
             if (instruction.isNullOrBlank() || apiKey.isBlank()) return Result.success(finished(raw, raw, translateTo))
             val polished = GeminiApiClient.postProcessText(
                 inputText = raw,

@@ -72,7 +72,7 @@ class AppProfileStore(private val context: Context) {
     fun add(name: String): AppProfile {
         val profile = AppProfile(
             id = "p_${java.util.UUID.randomUUID().toString().take(8)}",
-            name = name.trim().ifBlank { "New profile" },
+            name = name.trim().ifBlank { "新配置" },
             packages = emptyList(),
             tap = CleanupPreset.SMART_CLEAN.name,
             up = CleanupPreset.FORMAL_EMAIL.name,
@@ -199,7 +199,7 @@ class AppProfileStore(private val context: Context) {
         ),
         AppProfile(
             id = "default",
-            name = "Anywhere else",
+            name = "其他所有应用",
             packages = emptyList(),
             tap = CleanupPreset.SMART_CLEAN.name,
             up = CleanupPreset.FORMAL_EMAIL.name,

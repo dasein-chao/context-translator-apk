@@ -70,9 +70,9 @@ private enum class FeedbackKind(
     val icon: ImageVector,
     val titlePrefix: String
 ) {
-    BUG("Something's broken", "It did the wrong thing, or nothing at all", Icons.Default.BugReport, "Bug"),
-    IDEA("An idea", "Something it should do and does not", Icons.Default.Lightbulb, "Idea"),
-    QUESTION("A question", "You cannot work out how something works", Icons.Default.HelpOutline, "Question")
+    BUG("出了问题", "做错了，或者完全没反应", Icons.Default.BugReport, "问题"),
+    IDEA("提个建议", "应该有但没有的功能", Icons.Default.Lightbulb, "建议"),
+    QUESTION("有疑问", "搞不懂某个功能怎么用", Icons.Default.HelpOutline, "疑问")
 }
 
 /**
@@ -104,12 +104,12 @@ fun FeedbackSettings(
     val details = remember(attachDetails, engine) {
         if (!attachDetails) "" else buildString {
             append("\n\n---\n")
-            append("RMBLR ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n")
+            append("语境翻译 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n")
             append("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n")
             append("${Build.MANUFACTURER} ${Build.MODEL}\n")
             // The engine, because half of everything reported as "dictation is broken" is
             // one provider having a bad day rather than the app. No key, obviously.
-            append("Dictation: ${engine.label} via ${engine.provider.label}\n")
+            append("听写引擎：${engine.label}（${engine.provider.label}）\n")
         }
     }
 
@@ -120,7 +120,7 @@ fun FeedbackSettings(
         verticalArrangement = Arrangement.spacedBy(Space.sm),
         modifier = modifier.fillMaxWidth().testTag("feedback_settings")
     ) {
-        SectionLabel("What is it")
+        SectionLabel("是哪一类")
 
         Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             FeedbackKind.values().forEach { entry ->
@@ -129,7 +129,7 @@ fun FeedbackSettings(
         }
 
         Spacer(Modifier.height(Space.lg))
-        SectionLabel("In your own words")
+        SectionLabel("用你自己的话说清楚")
 
         OutlinedTextField(
             value = body,
@@ -152,9 +152,9 @@ fun FeedbackSettings(
             placeholder = {
                 Text(
                     text = when (kind) {
-                        FeedbackKind.BUG -> "What were you doing, and what happened instead?"
-                        FeedbackKind.IDEA -> "What should it do?"
-                        FeedbackKind.QUESTION -> "What is not making sense?"
+                        FeedbackKind.BUG -> "你当时在做什么？实际发生了什么？"
+                        FeedbackKind.IDEA -> "你希望它怎么做？"
+                        FeedbackKind.QUESTION -> "哪里没搞明白？"
                     },
                     color = TextLow,
                     style = MaterialTheme.typography.bodyMedium
@@ -166,11 +166,11 @@ fun FeedbackSettings(
 
         Panel {
             SettingRow(
-                label = "Attach version and phone",
+                label = "附上版本号和手机型号",
                 supporting = if (attachDetails)
-                    "RMBLR ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}"
+                    "语境翻译 ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}"
                 else
-                    "Nothing about your device will be included",
+                    "不附带任何设备信息",
                 trailing = {
                     Switch(
                         checked = attachDetails,
@@ -189,22 +189,22 @@ fun FeedbackSettings(
         Spacer(Modifier.height(Space.sm))
 
         PrimaryAction(
-            text = "Open a GitHub issue",
+            text = "去 GitHub 提交反馈",
             icon = Icons.Default.OpenInNew,
             enabled = canSend,
             onClick = {
                 val url = newIssueUrl(kind, report)
                 if (!openUrl(context, url)) {
-                    copyToClipboard(context, "RMBLR feedback", report)
+                    copyToClipboard(context, "语境翻译反馈", report)
                 }
             },
             modifier = Modifier.fillMaxWidth().testTag("feedback_send")
         )
         Spacer(Modifier.height(Space.sm))
         QuietAction(
-            text = "Copy it instead",
+            text = "复制反馈内容",
             icon = Icons.Default.ContentCopy,
-            onClick = { copyToClipboard(context, "RMBLR feedback", report) },
+            onClick = { copyToClipboard(context, "语境翻译反馈", report) },
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -212,14 +212,14 @@ fun FeedbackSettings(
 
         Panel {
             SettingRow(
-                label = "Read what others have said",
-                supporting = "Open issues on GitHub — yours may already be there",
+                label = "看看别人提过什么",
+                supporting = "打开 GitHub 上的 issue 列表，你的问题可能已经有人说过",
                 icon = Icons.Default.OpenInNew,
                 onClick = { openUrl(context, GitHubReleases.ISSUES_URL) }
             )
             Hairline()
             SettingRow(
-                label = "The code itself",
+                label = "项目代码",
                 supporting = "github.com/${GitHubReleases.OWNER}/${GitHubReleases.REPO}",
                 icon = Icons.Default.OpenInNew,
                 onClick = {
@@ -230,10 +230,7 @@ fun FeedbackSettings(
 
         Spacer(Modifier.height(Space.sm))
         Text(
-            text = "Opening an issue needs a free GitHub account. If you would rather not " +
-                "have one, copy the report and send it however you like — it is the same " +
-                "text either way, and nothing is sent anywhere until you press one of " +
-                "these two buttons.",
+            text = "在 GitHub 提 issue 需要一个免费 GitHub 账号；不想注册就点「复制反馈内容」自己发给我。不点这两个按钮，什么都不会发出去。",
             color = TextLow,
             style = MaterialTheme.typography.bodySmall
         )

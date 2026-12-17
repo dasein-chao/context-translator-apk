@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
      */
     private var whatsNew: ChangelogEntry? = null
 
-    /** True when we were launched by tapping the "there is a new RMBLR" notification. */
+    /** True when we were launched by tapping the "语境翻译有新版本" notification. */
     private var openedForUpdate = false
 
     /**
@@ -413,6 +413,6 @@ private fun MicPermissionBanner(onGrant: () -> Unit) {
             )
         }
         Spacer(Modifier.width(Space.md))
-        PrimaryAction(text = "Allow", onClick = onGrant)
+        PrimaryAction(text = "允许", onClick = onGrant)
     }
 }

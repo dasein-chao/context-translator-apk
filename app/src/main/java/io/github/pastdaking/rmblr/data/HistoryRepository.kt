@@ -121,9 +121,9 @@ class HistoryRepository private constructor(context: Context) {
             // Seed default handy templates
             list.addAll(
                 listOf(
-                    SnippetItem(title = "Meeting Follow-up", content = "Thanks for your time today! As discussed, here are the next steps:\n- Action item 1\n- Action item 2\nLooking forward to catching up soon.", shortcut = "/meet"),
-                    SnippetItem(title = "Quick Ack", content = "Got it, thanks! Reviewing this right now and will get back to you shortly.", shortcut = "/ack"),
-                    SnippetItem(title = "Gentle Check-in", content = "Hi there, just gently following up on our previous conversation to see if you have any updates. Thanks!", shortcut = "/ping")
+                    SnippetItem(title = "会后跟进", content = "Thanks for your time today! As discussed, here are the next steps:\n- 待办 1\n- 待办 2\nLooking forward to catching up soon.", shortcut = "/meet"),
+                    SnippetItem(title = "快速收到", content = "Got it, thanks! Reviewing this right now and will get back to you shortly.", shortcut = "/ack"),
+                    SnippetItem(title = "温和催一下", content = "Hi there, just gently following up on our previous conversation to see if you have any updates. Thanks!", shortcut = "/ping")
                 )
             )
             saveSnippets(list)

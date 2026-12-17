@@ -205,7 +205,7 @@ fun HomeScreen(
     val micTap: () -> Unit = {
         if (isRecording) {
             working = true
-            status = "Transcribing"
+            status = "正在转写…"
             scope.launch {
                 // Verbatim means no rewriting call at all. Anything else
                 // hands the tone's own prompt down, custom included.
@@ -228,7 +228,7 @@ fun HomeScreen(
                             preset = currentPreset
                         )
                     )
-                }.onFailure { status = it.message ?: "That didn't work." }
+                }.onFailure { status = it.message ?: "这次没成功，再试一次。" }
             }
         } else {
             transcript = null
@@ -248,7 +248,7 @@ fun HomeScreen(
     ) {
         ScreenHeader(
             title = "语境翻译",
-            subtitle = if (ready) "好了。去聊天 App 复制对方消息，点悬浮球就行。"
+            subtitle = if (ready) "好了。去聊天 App 点输入框，点悬浮球选来源就能翻。"
                        else "还差两项权限，按下面顺序开。"
         )
 
@@ -376,9 +376,9 @@ fun HomeScreen(
             SettingRow(
                 label = "聊天时点球出翻译和回复",
                 supporting = if (translateOn) {
-                    if (translationReady) "点悬浮球 → 自动读屏上对方的消息 → 翻译 + 解读 + 3 条候选"
+                    if (translationReady) "点悬浮球 → 选读屏幕还是剪贴板 → 翻译 + 解读 + 3 条候选"
                     else "$translationProviderLabel 还没填 Key"
-                } else "点悬浮球 → 自动读屏上对方的消息 → 翻译 + 解读 + 3 条候选",
+                } else "点悬浮球 → 选读屏幕还是剪贴板 → 翻译 + 解读 + 3 条候选",
                 icon = Icons.Default.Translate,
                 trailing = {
                     Switch(
@@ -394,8 +394,8 @@ fun HomeScreen(
             if (translateOn && !translationReady) {
                 Spacer(Modifier.height(Space.md))
                 Text(
-                    text = "$translationProviderLabel 还没填 Key，点球会失败。" +
-                        "去底部 Settings → Models & keys → Translation 填一个。",
+                    text = "$translationProviderLabel 还没填 Key，点球翻译会失败。" +
+                        "去底部「设置」→「模型和 Key」→「翻译引擎」里填一个。",
                     color = Alert,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -422,9 +422,9 @@ fun HomeScreen(
         SectionLabel("怎么用")
 
         Panel {
-            Gesture("点一下", "读剪贴板里刚复制的消息，弹出 3 条英文回复。")
+            Gesture("点一下", "先弹出「翻译哪段？」：选「屏幕上的消息」或「剪贴板里的文字」，确认后才开始翻译并出 3 条候选；点空白或取消不会动任何东西。")
             Spacer(Modifier.height(Space.md))
-            Gesture("拖动", "拖到顺手的位置，松手自动贴边。")
+            Gesture("拖动", "拖到顺手的位置，松手自动贴边并记住。")
         }
 
         Spacer(Modifier.height(Space.xxl))
@@ -433,9 +433,7 @@ fun HomeScreen(
 
         Panel {
             Text(
-                text = "Double tap the orb to switch it to translating. Hold it and the arc " +
-                    "offers these languages instead of your tones — flick towards one and " +
-                    "whatever you say comes out in it.",
+                text = "双击悬浮球切到语音翻译，长按展开语言扇区，滑动选一个，说完就按那种语言写出来。语境翻译用不到这一块。",
                 color = TextMid,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -448,12 +446,12 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = arcLanguages.joinToString(" · ").ifBlank { "None set" },
+                    text = arcLanguages.joinToString(" · ").ifBlank { "还没设置" },
                     color = TextHigh,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f)
                 )
-                QuietAction(text = "Change", onClick = { showArcLanguages = true })
+                QuietAction(text = "修改", onClick = { showArcLanguages = true })
             }
         }
 
@@ -462,7 +460,7 @@ fun HomeScreen(
         SectionLabel("听写设置（用不到可忽略）")
 
         Panel {
-            Text("Mode", color = TextLow, style = MaterialTheme.typography.labelSmall)
+            Text("模式", color = TextLow, style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.height(Space.sm))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
@@ -489,7 +487,7 @@ fun HomeScreen(
                 Hairline()
                 Spacer(Modifier.height(Space.lg))
 
-                Text("Style", color = TextLow, style = MaterialTheme.typography.labelSmall)
+                Text("风格", color = TextLow, style = MaterialTheme.typography.labelSmall)
                 Spacer(Modifier.height(Space.sm))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
@@ -515,7 +513,7 @@ fun HomeScreen(
             Hairline()
             Spacer(Modifier.height(Space.lg))
 
-            Text("Write it in", color = TextLow, style = MaterialTheme.typography.labelSmall)
+            Text("输出语言", color = TextLow, style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.height(Space.sm))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
@@ -523,12 +521,12 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = dictationLanguage.ifBlank { "Whatever I said" },
+                    text = dictationLanguage.ifBlank { "按你说的原样" },
                     color = TextHigh,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f)
                 )
-                QuietAction(text = "Change", onClick = { showWriteIn = true })
+                QuietAction(text = "修改", onClick = { showWriteIn = true })
             }
         }
 
@@ -551,12 +549,12 @@ fun HomeScreen(
 
                 Text(
                     text = when {
-                        working -> "Transcribing"
+                        working -> "正在转写…"
                         isRecording && heardSoFar.isNotBlank() -> heardSoFar
-                        isRecording -> "Listening. Tap again when you're done."
+                        isRecording -> "正在听，说完再点一下。"
                         transcript != null -> transcript!!
                         status != null -> status!!
-                        else -> "Tap and speak."
+                        else -> "点一下开始说。"
                     },
                     color = if (transcript != null || (isRecording && heardSoFar.isNotBlank())) TextHigh else TextMid,
                     style = MaterialTheme.typography.bodyMedium,
@@ -570,7 +568,7 @@ fun HomeScreen(
                     ) {
                         Icon(
                             Icons.Default.ContentCopy,
-                            contentDescription = "Copy",
+                            contentDescription = "复制",
                             tint = TextMid,
                             modifier = Modifier.size(18.dp)
                         )
@@ -585,7 +583,7 @@ fun HomeScreen(
             // Testing the translator belongs next to testing the microphone, not in a
             // section of its own halfway up the page. Both answer the same question.
             Text(
-                text = "Or paste something, into $translateTarget",
+                text = "或者粘贴一段文字，翻译成 $translateTarget",
                 color = TextLow,
                 style = MaterialTheme.typography.labelSmall
             )
@@ -599,13 +597,13 @@ fun HomeScreen(
                 textStyle = MaterialTheme.typography.bodyMedium,
                 colors = homeFieldColours(),
                 placeholder = {
-                    Text("Paste text to translate", color = TextLow, style = MaterialTheme.typography.bodyMedium)
+                    Text("粘贴要翻译的文字", color = TextLow, style = MaterialTheme.typography.bodyMedium)
                 }
             )
 
             Spacer(Modifier.height(Space.md))
             PrimaryAction(
-                text = if (translating) "Translating" else "Translate",
+                text = if (translating) "正在翻译…" else "翻译",
                 enabled = toTranslate.isNotBlank() && !translating,
                 onClick = {
                     translating = true
@@ -615,7 +613,7 @@ fun HomeScreen(
                             Translator.translate(toTranslate, prefsManager)
                         }
                         translating = false
-                        translated = result.getOrElse { it.message ?: "Could not translate that." }
+                        translated = result.getOrElse { it.message ?: "这段没翻出来，检查网络或 Key。" }
                     }
                 }
             )
@@ -634,7 +632,7 @@ fun HomeScreen(
                         onClick = { clipboard.setText(AnnotatedString(out)) },
                         modifier = Modifier.size(32.dp)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = TextMid, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.ContentCopy, contentDescription = "复制", tint = TextMid, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -642,7 +640,7 @@ fun HomeScreen(
     }
 
     if (showShape) {
-        RmblrSheet("Size and place", { showShape = false }) {
+        RmblrSheet("大小和位置", { showShape = false }) {
             // Show the thing being sized, at the size being chosen. Reading "52" tells
             // you nothing about whether it is the right size for your thumb.
             Row(
@@ -661,7 +659,7 @@ fun HomeScreen(
             Spacer(Modifier.height(Space.sm))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Size", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
+                Text("大小", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
                 Slider(
                     value = orbSize.toFloat(),
                     onValueChange = { orbSize = it.toInt(); orbPrefs.sizeDp = orbSize },
@@ -677,7 +675,7 @@ fun HomeScreen(
             Spacer(Modifier.height(Space.md))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Height", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
+                Text("上下位置", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
                 Slider(
                     value = bias,
                     onValueChange = { bias = it; orbPrefs.verticalBias = it },
@@ -690,10 +688,10 @@ fun HomeScreen(
             Spacer(Modifier.height(Space.md))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Side", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
-                SideChoice("Left", onLeft) { onLeft = true; orbPrefs.onLeftEdge = true }
+                Text("贴边", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
+                SideChoice("左边", onLeft) { onLeft = true; orbPrefs.onLeftEdge = true }
                 Spacer(Modifier.width(Space.sm))
-                SideChoice("Right", !onLeft) { onLeft = false; orbPrefs.onLeftEdge = false }
+                SideChoice("右边", !onLeft) { onLeft = false; orbPrefs.onLeftEdge = false }
             }
 
             Spacer(Modifier.height(Space.md))
@@ -703,7 +701,7 @@ fun HomeScreen(
             // between 15 and 100 tells you nothing about whether you can still find it
             // on a photograph.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Solid", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
+                Text("不透明度", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
                 Slider(
                     value = orbOpacity,
                     onValueChange = { orbOpacity = it; orbPrefs.opacity = it },
@@ -725,10 +723,10 @@ fun HomeScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Fade when idle", color = TextHigh, style = MaterialTheme.typography.bodyLarge)
+                    Text("闲置时变淡", color = TextHigh, style = MaterialTheme.typography.bodyLarge)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "Dims and shrinks once you have left it alone. Touch it and it is back.",
+                        text = "一段时间不碰就变暗变小，碰一下立刻恢复。",
                         color = TextLow,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -745,7 +743,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(Space.md))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("After", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
+                    Text("多久后变淡", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
                     Slider(
                         value = idleAfter.toFloat(),
                         onValueChange = { idleAfter = it.toInt(); orbPrefs.idleAfterSeconds = idleAfter },
@@ -760,7 +758,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(Space.md))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Fades to", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
+                    Text("变淡到", color = TextMid, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
                     Slider(
                         value = idleOpacity,
                         onValueChange = { idleOpacity = it; orbPrefs.idleOpacity = it },
@@ -779,7 +777,7 @@ fun HomeScreen(
 
             Spacer(Modifier.height(Space.lg))
             Text(
-                text = "Dragging the orb itself does the same thing, and it remembers.",
+                text = "直接拖动悬浮球也可以调位置，松手后自动记住。",
                 color = TextLow,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -787,17 +785,16 @@ fun HomeScreen(
     }
 
     if (showWriteIn) {
-        RmblrSheet("Write it in", { showWriteIn = false }) {
+        RmblrSheet("听写输出语言", { showWriteIn = false }) {
             LanguageEntry(
                 value = dictationLanguage,
                 onValueChange = { prefsManager.setDictationLanguage(it) },
                 suggestions = SUGGESTED_LANGUAGES,
-                placeholder = "Leave blank to write what I said"
+                placeholder = "留空 = 你说什么语言就写什么语言"
             )
             Spacer(Modifier.height(Space.lg))
             Text(
-                text = "Speak in one language and have it typed in another. Leave it blank and " +
-                    "nothing changes — your words go in exactly as spoken.",
+                text = "用一种语言说，按另一种语言写出来。留空就不改，按你说的原样写。",
                 color = TextMid,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -805,10 +802,9 @@ fun HomeScreen(
     }
 
     if (showArcLanguages) {
-        RmblrSheet("Languages on the arc", { showArcLanguages = false }) {
+        RmblrSheet("扇形菜单里的语言", { showArcLanguages = false }) {
             Text(
-                text = "Up to five, in the order they sit on the arc. Double tap the orb to " +
-                    "switch it to translating, then hold to pick one.",
+                text = "最多 5 个，按顺序排在扇区上。双击悬浮球切到语音翻译，再长按选一个。",
                 color = TextMid,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -816,7 +812,7 @@ fun HomeScreen(
             ChipEditor(
                 items = arcLanguages,
                 onItemsChange = { orbPrefs.fanLanguages = it; arcLanguages = orbPrefs.fanLanguages },
-                placeholder = "Add a language"
+                placeholder = "添加语言"
             )
         }
     }

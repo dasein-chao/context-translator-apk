@@ -38,44 +38,44 @@ enum class TranscriptionEngine(
 ) {
     GEMINI_TRANSCRIBE_LIVE(
         id = "gemini-3.5-transcribe-live",
-        label = "Gemini Transcribe Live — fastest",
-        blurb = "Built for exactly this job. Words appear while you speak and nothing is wasted, so it is the cheapest way to stream as well as the quickest. A tone adds one short text call after you stop.",
+        label = "Gemini Transcribe Live — 最快",
+        blurb = "专为听写而做，说话时文字就出现，不浪费额度。",
         supportsTone = true,
         streams = true
     ),
     GEMINI_LITE(
         id = "gemini-3.5-flash-lite",
         label = "Gemini Flash Lite",
-        blurb = "Cheap, accurate, handles mixed languages, and applies a tone in the same call as the transcript.",
+        blurb = "便宜、准，中英混说也行；语气在同一次调用里处理。",
         supportsTone = true,
         streams = false
     ),
     GEMINI_LIVE(
         id = "gemini-3.1-flash-live-preview",
-        label = "Gemini Live — older fast mode",
-        blurb = "The previous streaming model. It still works, but it generates a spoken reply that is thrown away and billed, so Transcribe Live replaces it.",
+        label = "Gemini Live — 旧版快速模式",
+        blurb = "上一代流式模型，还能用，但会多生成一段语音回复（计费但用不上），建议换 Transcribe Live。",
         supportsTone = true,
         streams = true
     ),
     GROQ(
         id = "whisper-large-v3-turbo",
         label = "Groq Whisper",
-        blurb = "Fast and free to start, but it is Whisper: strong on English, weaker when you switch languages mid-sentence.",
+        blurb = "快、起步免费，但 Whisper 英语强，中途换语言会弱一些。",
         supportsTone = true,
         streams = false,
     ),
     GROQ_WHISPER_LARGE(
         id = "whisper-large-v3",
         label = "Whisper Large v3",
-        blurb = "The full-size Whisper. Slower than turbo, a little more careful.",
+        blurb = "完整版 Whisper，比 turbo 慢一点、稳一点。",
         supportsTone = true,
         streams = false,
         provider = Provider.GROQ
     ),
     GROQ_DISTIL(
         id = "distil-whisper-large-v3-en",
-        label = "Distil-Whisper (English only)",
-        blurb = "The quickest thing here by some way, and English only. Nothing else.",
+        label = "Distil-Whisper（仅英语）",
+        blurb = "最快的一个，但只支持英语。",
         supportsTone = true,
         streams = false,
         provider = Provider.GROQ
@@ -83,7 +83,7 @@ enum class TranscriptionEngine(
     MISTRAL_VOXTRAL(
         id = "voxtral-mini-latest",
         label = "Mistral Voxtral",
-        blurb = "Mistral's own transcriber. Strong across European languages, and priced to be used.",
+        blurb = "Mistral 自家转写，欧洲语言强，价格适合常用。",
         supportsTone = true,
         streams = false,
         provider = Provider.MISTRAL,
@@ -91,7 +91,7 @@ enum class TranscriptionEngine(
     OPENAI_MINI_TRANSCRIBE(
         id = "gpt-4o-mini-transcribe",
         label = "GPT-4o Mini Transcribe",
-        blurb = "OpenAI's cheap transcriber. Quick, and good on clear English.",
+        blurb = "OpenAI 便宜档转写，快，清晰英语效果好。",
         supportsTone = true,
         streams = false,
         provider = Provider.OPENAI
@@ -99,7 +99,7 @@ enum class TranscriptionEngine(
     OPENAI_TRANSCRIBE(
         id = "gpt-4o-transcribe",
         label = "GPT-4o Transcribe",
-        blurb = "The larger one. Better on accents and noise, and priced like it.",
+        blurb = "大一号的版本，口音和噪音下更好，价格也更贵。",
         supportsTone = true,
         streams = false,
         provider = Provider.OPENAI
@@ -107,15 +107,15 @@ enum class TranscriptionEngine(
     OPENAI_WHISPER(
         id = "whisper-1",
         label = "Whisper",
-        blurb = "OpenAI's original. Still solid, and the cheapest of their three.",
+        blurb = "OpenAI 初代 Whisper，依然稳，三档里最便宜。",
         supportsTone = true,
         streams = false,
         provider = Provider.OPENAI
     ),
     CUSTOM_STT(
         id = "",
-        label = "Anything OpenAI-compatible",
-        blurb = "Your own base URL and model — a self-hosted Whisper, a company gateway, anything that answers /audio/transcriptions.",
+        label = "兼容 OpenAI 的服务（自定义）",
+        blurb = "自己填地址和模型，自建 Whisper、公司网关都行。",
         supportsTone = true,
         streams = false,
         provider = Provider.CUSTOM
@@ -123,7 +123,7 @@ enum class TranscriptionEngine(
     OPENROUTER_STT(
         id = "openai/gpt-4o-mini-transcribe",
         label = "OpenRouter",
-        blurb = "Name any transcriber OpenRouter carries — Voxtral, GPT-4o Transcribe, Whisper.",
+        blurb = "填 OpenRouter 上有的转写模型名：Voxtral、GPT-4o Transcribe、Whisper 都行。",
         supportsTone = true,
         streams = false,
         provider = Provider.OPENROUTER,
@@ -181,31 +181,31 @@ enum class TranscriptionEngine(
 data class SpokenLanguage(val code: String, val label: String)
 
 val SPOKEN_LANGUAGES: List<SpokenLanguage> = listOf(
-    SpokenLanguage("", "Auto — work it out"),
-    SpokenLanguage("en", "English"),
-    SpokenLanguage("zu", "isiZulu"),
-    SpokenLanguage("xh", "isiXhosa"),
-    SpokenLanguage("af", "Afrikaans"),
-    SpokenLanguage("st", "Sesotho"),
-    SpokenLanguage("tn", "Setswana"),
-    SpokenLanguage("es", "Spanish"),
-    SpokenLanguage("pt", "Portuguese"),
-    SpokenLanguage("fr", "French"),
-    SpokenLanguage("de", "German"),
-    SpokenLanguage("it", "Italian"),
-    SpokenLanguage("nl", "Dutch"),
-    SpokenLanguage("pl", "Polish"),
-    SpokenLanguage("tr", "Turkish"),
-    SpokenLanguage("ar", "Arabic"),
-    SpokenLanguage("hi", "Hindi"),
-    SpokenLanguage("ur", "Urdu"),
-    SpokenLanguage("sw", "Swahili"),
-    SpokenLanguage("id", "Indonesian"),
-    SpokenLanguage("ru", "Russian"),
-    SpokenLanguage("uk", "Ukrainian"),
-    SpokenLanguage("ja", "Japanese"),
-    SpokenLanguage("ko", "Korean"),
-    SpokenLanguage("zh", "Chinese")
+    SpokenLanguage("", "自动识别"),
+    SpokenLanguage("en", "英语 English"),
+    SpokenLanguage("zu", "祖鲁语 isiZulu"),
+    SpokenLanguage("xh", "科萨语 isiXhosa"),
+    SpokenLanguage("af", "南非荷兰语 Afrikaans"),
+    SpokenLanguage("st", "塞索托语 Sesotho"),
+    SpokenLanguage("tn", "茨瓦纳语 Setswana"),
+    SpokenLanguage("es", "西班牙语 Spanish"),
+    SpokenLanguage("pt", "葡萄牙语 Portuguese"),
+    SpokenLanguage("fr", "法语 French"),
+    SpokenLanguage("de", "德语 German"),
+    SpokenLanguage("it", "意大利语 Italian"),
+    SpokenLanguage("nl", "荷兰语 Dutch"),
+    SpokenLanguage("pl", "波兰语 Polish"),
+    SpokenLanguage("tr", "土耳其语 Turkish"),
+    SpokenLanguage("ar", "阿拉伯语 Arabic"),
+    SpokenLanguage("hi", "印地语 Hindi"),
+    SpokenLanguage("ur", "乌尔都语 Urdu"),
+    SpokenLanguage("sw", "斯瓦希里语 Swahili"),
+    SpokenLanguage("id", "印尼语 Indonesian"),
+    SpokenLanguage("ru", "俄语 Russian"),
+    SpokenLanguage("uk", "乌克兰语 Ukrainian"),
+    SpokenLanguage("ja", "日语 Japanese"),
+    SpokenLanguage("ko", "韩语 Korean"),
+    SpokenLanguage("zh", "中文 Chinese")
 )
 
 fun languageFor(code: String?): SpokenLanguage =
@@ -221,12 +221,14 @@ fun languageCodeFor(name: String?): String {
     val cleaned = name?.trim().orEmpty()
     if (cleaned.isEmpty()) return ""
     return SPOKEN_LANGUAGES.firstOrNull { it.label.equals(cleaned, ignoreCase = true) }?.code
+        ?: SPOKEN_LANGUAGES.firstOrNull { it.label.contains(cleaned, ignoreCase = true) && cleaned.length >= 2 }?.code
         ?: SPOKEN_LANGUAGES.firstOrNull { it.code.equals(cleaned, ignoreCase = true) }?.code
         ?: ""
 }
 
 /** The handful worth offering as one-tap shortcuts under the text field. */
 val SUGGESTED_LANGUAGES: List<String> = listOf(
-    "English", "Chinese", "isiZulu", "isiXhosa", "Afrikaans", "Sesotho",
-    "Spanish", "French", "Portuguese", "German", "Arabic"
+    "英语 English", "中文 Chinese", "西班牙语 Spanish", "法语 French",
+    "德语 German", "葡萄牙语 Portuguese", "阿拉伯语 Arabic", "日语 Japanese",
+    "韩语 Korean", "俄语 Russian"
 )

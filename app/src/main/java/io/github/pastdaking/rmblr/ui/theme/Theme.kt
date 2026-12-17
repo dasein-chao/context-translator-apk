@@ -16,10 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
 enum class ThemeChoice(val label: String, val blurb: String) {
-    SYSTEM("System", "Follow the phone."),
-    LIGHT("Light", "Always light."),
-    DARK("Dark", "Always dark."),
-    AMOLED("OLED black", "True black. Switches the pixels off on an OLED screen.")
+    SYSTEM("跟随系统", "和手机系统的深色/浅色一致"),
+    LIGHT("浅色", "始终浅色"),
+    DARK("深色", "始终深色"),
+    AMOLED("纯黑（OLED）", "真黑底，OLED 屏上省电")
 }
 
 /** Which skin to wear. Stored on its own so the overlay service can read it too. */

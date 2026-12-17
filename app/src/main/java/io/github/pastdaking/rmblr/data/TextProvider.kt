@@ -26,42 +26,42 @@ enum class TextProvider(
         label = "Gemini",
         baseUrl = "",
         defaultModel = "gemini-3.5-flash-lite",
-        blurb = "Uses the Gemini key you already have. Best on African languages.",
+        blurb = "沿用你已有的 Gemini Key。",
         provider = Provider.GEMINI
     ),
     MISTRAL(
         label = "Mistral",
         baseUrl = "https://api.mistral.ai/v1",
         defaultModel = "mistral-small-latest",
-        blurb = "Strong and cheap across European languages.",
+        blurb = "欧洲语言又强又便宜。",
         provider = Provider.MISTRAL
     ),
     OPENROUTER(
         label = "OpenRouter",
         baseUrl = "https://openrouter.ai/api/v1",
         defaultModel = "mistralai/mistral-small",
-        blurb = "One key, hundreds of models. Set the model name yourself.",
+        blurb = "一个 Key 用几百个模型，模型名自己填。",
         provider = Provider.OPENROUTER
     ),
     GROQ_TEXT(
         label = "Groq",
         baseUrl = "https://api.groq.com/openai/v1",
         defaultModel = "llama-3.3-70b-versatile",
-        blurb = "The fastest of these by a distance.",
+        blurb = "速度最快的一个。",
         provider = Provider.GROQ
     ),
     OPENAI(
         label = "OpenAI",
         baseUrl = "https://api.openai.com/v1",
         defaultModel = "gpt-4o-mini",
-        blurb = "Works if that is the key you already pay for.",
+        blurb = "已有 OpenAI 付费 Key 就用它。",
         provider = Provider.OPENAI
     ),
     CUSTOM(
-        label = "Anything OpenAI-compatible",
+        label = "兼容 OpenAI 的服务（自定义）",
         baseUrl = "",
         defaultModel = "",
-        blurb = "Your own base URL and model. Works with a local server too.",
+        blurb = "自己填地址和模型，本机服务也能用。",
         provider = Provider.CUSTOM
     );
 

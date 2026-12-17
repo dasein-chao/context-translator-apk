@@ -42,8 +42,8 @@ object OpenAiCompatibleClient {
                 IllegalStateException("这个接口还没填 Base URL：去 设置 → Models & keys → Translation → Anything OpenAI-compatible，地址填 https://api.deepseek.com/v1。")
             )
         }
-        if (model.isBlank()) return@withContext Result.failure(IllegalStateException("No model name set for this provider."))
-        if (apiKey.isBlank()) return@withContext Result.failure(IllegalStateException("No API key set for this provider."))
+        if (model.isBlank()) return@withContext Result.failure(IllegalStateException("这个服务还没填模型名。"))
+        if (apiKey.isBlank()) return@withContext Result.failure(IllegalStateException("这个服务还没填 Key。"))
 
         try {
             val body = JSONObject()
@@ -79,7 +79,7 @@ object OpenAiCompatibleClient {
                     .optString("content", "")
             }.getOrDefault("").trim()
 
-            if (text.isBlank()) Result.failure(Exception("That provider returned nothing."))
+            if (text.isBlank()) Result.failure(Exception("服务返回了空内容，再试一次。"))
             else Result.success(text)
         } catch (e: Exception) {
             Result.failure(e)
@@ -91,6 +91,6 @@ object OpenAiCompatibleClient {
             val root = JSONObject(raw)
             root.optJSONObject("error")?.optString("message") ?: root.optString("message")
         }.getOrNull()
-        return if (message.isNullOrBlank()) "Provider error (HTTP $code)" else "Provider error ($code): $message"
+        return if (message.isNullOrBlank()) "服务返回错误（HTTP $code）" else "服务返回错误（$code）：$message"
     }
 }

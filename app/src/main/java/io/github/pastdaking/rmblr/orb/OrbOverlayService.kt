@@ -1029,7 +1029,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     /** Record, then hand back what was said in [language] rather than as it was said. */
     private fun beginTranslation(language: String) {
         if (language.isBlank()) {
-            OrbState.setPhase(OrbPhase.FAILED, "No languages set for the arc yet.")
+            OrbState.setPhase(OrbPhase.FAILED, "扇形菜单里还没设语言。")
             handler.postDelayed({ OrbState.setPhase(OrbPhase.IDLE) }, 1600)
             return
         }
@@ -1112,7 +1112,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel(channelId, "语境翻译悬浮球", NotificationManager.IMPORTANCE_MIN).apply {
-                    description = "Keeps the dictation orb ready while you type"
+                    description = "输入时保持悬浮球可用"
                 }
             )
         }
@@ -1124,7 +1124,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
 
         val notification: Notification = androidx.core.app.NotificationCompat.Builder(this, channelId)
             .setContentTitle("语境翻译")
-            .setContentText("Ready when you tap a text field")
+            .setContentText("点输入框时会出现悬浮球")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentIntent(open)
             .setOngoing(true)

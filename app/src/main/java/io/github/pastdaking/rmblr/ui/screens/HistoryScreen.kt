@@ -142,15 +142,15 @@ fun HistoryScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("History", color = TextHigh, style = MaterialTheme.typography.displaySmall)
+            Text("记录", color = TextHigh, style = MaterialTheme.typography.displaySmall)
 
             if (selectedTab == 0 && historyItems.isNotEmpty()) {
                 IconButton(onClick = { historyRepo.clearHistory() }) {
-                    Icon(Icons.Default.Delete, contentDescription = "Clear history", tint = TextMid)
+                    Icon(Icons.Default.Delete, contentDescription = "清空记录", tint = TextMid)
                 }
             } else if (selectedTab == 2) {
                 IconButton(onClick = { showAddSnippet = !showAddSnippet }) {
-                    Icon(Icons.Default.Add, contentDescription = "New snippet", tint = Accent)
+                    Icon(Icons.Default.Add, contentDescription = "新建快捷短语", tint = Accent)
                 }
             }
         }
@@ -195,25 +195,25 @@ fun HistoryScreen(
         Spacer(Modifier.height(Space.lg))
 
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            SegmentTab("Dictations", historyItems.size, selectedTab == 0) { selectedTab = 0 }
-            SegmentTab("Dictionary", words.size, selectedTab == 1) { selectedTab = 1 }
-            SegmentTab("Snippets", snippetItems.size, selectedTab == 2) { selectedTab = 2 }
+            SegmentTab("转写记录", historyItems.size, selectedTab == 0) { selectedTab = 0 }
+            SegmentTab("生词表", words.size, selectedTab == 1) { selectedTab = 1 }
+            SegmentTab("快捷短语", snippetItems.size, selectedTab == 2) { selectedTab = 2 }
         }
 
         Spacer(Modifier.height(Space.lg))
 
         if (selectedTab == 0) {
             if (historyItems.isNotEmpty()) {
-                SnippetField(query, { query = it }, "Search what you have said")
+                SnippetField(query, { query = it }, "搜索你说过的话")
                 Spacer(Modifier.height(Space.lg))
             }
 
             if (shownHistory.isEmpty()) {
                 EmptyState(
-                    headline = if (query.isBlank()) "Nothing dictated yet" else "Nothing matches that",
+                    headline = if (query.isBlank()) "还没有转写记录" else "没有匹配的内容",
                     body = if (query.isBlank())
-                        "Tap a text box in any app, tap the orb, and say something. It lands here."
-                    else "Try a word you know you actually said."
+                        "在任意 App 点输入框，点悬浮球开始说，文字会留在这里。"
+                    else "换一个你记得说过的词试试。"
                 )
             } else {
                 LazyColumn(
@@ -255,24 +255,24 @@ fun HistoryScreen(
                     Column(modifier = Modifier.padding(bottom = Space.md)) {
                         Panel {
                             Text(
-                                "New snippet",
+                                "新建快捷短语",
                                 color = TextHigh,
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Spacer(Modifier.height(Space.md))
-                            SnippetField(newSnippetTitle, { newSnippetTitle = it }, "Name, e.g. Work email")
+                            SnippetField(newSnippetTitle, { newSnippetTitle = it }, "名字，例：工作邮箱")
                             Spacer(Modifier.height(Space.sm))
-                            SnippetField(newSnippetShortcut, { newSnippetShortcut = it }, "Shortcut, e.g. /work")
+                            SnippetField(newSnippetShortcut, { newSnippetShortcut = it }, "快捷词，例：/work")
                             Spacer(Modifier.height(Space.sm))
                             SnippetField(
                                 value = newSnippetContent,
                                 onValueChange = { newSnippetContent = it },
-                                placeholder = "What it types out",
+                                placeholder = "展开后打出来的内容",
                                 height = 88.dp
                             )
                             Spacer(Modifier.height(Space.md))
                             PrimaryAction(
-                                text = "Save snippet",
+                                text = "保存快捷短语",
                                 enabled = newSnippetTitle.isNotBlank() && newSnippetContent.isNotBlank(),
                                 onClick = {
                                     historyRepo.addSnippet(
@@ -294,8 +294,8 @@ fun HistoryScreen(
 
                 if (snippetItems.isEmpty() && !showAddSnippet) {
                     EmptyState(
-                        headline = "No snippets",
-                        body = "Save the lines you retype often and drop them in from the keyboard."
+                        headline = "还没有快捷短语",
+                        body = "把经常重复打的句子存起来，用输入法里的快捷词直接带出来。"
                     )
                 } else {
                     LazyColumn(
@@ -341,13 +341,13 @@ fun HistoryScreen(
                                         },
                                         modifier = Modifier.size(32.dp)
                                     ) {
-                                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = TextMid, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.ContentCopy, contentDescription = "复制", tint = TextMid, modifier = Modifier.size(16.dp))
                                     }
                                     IconButton(
                                         onClick = { historyRepo.deleteSnippet(snippet.id) },
                                         modifier = Modifier.size(32.dp)
                                     ) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = TextLow, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.Delete, contentDescription = "删除", tint = TextLow, modifier = Modifier.size(16.dp))
                                     }
                                 }
 
@@ -375,7 +375,7 @@ private fun RedoSheet(
     onPick: (Tone) -> Unit,
     onDismiss: () -> Unit
 ) {
-    RmblrSheet("Say it another way", onDismiss) {
+    RmblrSheet("换个说法", onDismiss) {
         Text(
             text = item.rawText,
             color = TextMid,
@@ -384,7 +384,7 @@ private fun RedoSheet(
         )
         Spacer(Modifier.height(Space.lg))
         if (busy) {
-            Text("Rewriting…", color = Accent, style = MaterialTheme.typography.bodyMedium)
+            Text("正在改写…", color = Accent, style = MaterialTheme.typography.bodyMedium)
         } else {
             SheetOptions {
                 tones.forEach { tone ->
@@ -481,9 +481,9 @@ fun HistoryCard(
     val configuration = LocalConfiguration.current
     val dateStr = remember(configuration, item.timestamp) {
         val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.ROOT
-        SimpleDateFormat("MMM d, HH:mm", locale).format(Date(item.timestamp))
+        SimpleDateFormat("M月d日 HH:mm", locale).format(Date(item.timestamp))
     }
-    val label = if (item.mode == TranscriptionMode.POST_PROCESS_CLEANUP) item.preset.displayName else "Verbatim"
+    val label = if (item.mode == TranscriptionMode.POST_PROCESS_CLEANUP) item.preset.displayName else "原样"
 
     Panel {
         Row(
@@ -497,17 +497,17 @@ fun HistoryCard(
                 IconButton(onClick = onRedo, modifier = Modifier.size(32.dp)) {
                     Icon(
                         Icons.Default.Autorenew,
-                        contentDescription = "Say it another way",
+                        contentDescription = "换个说法",
                         tint = TextMid,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
             IconButton(onClick = { onCopy(item.cleanedText) }, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = TextMid, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.ContentCopy, contentDescription = "复制", tint = TextMid, modifier = Modifier.size(16.dp))
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Delete", tint = TextLow, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Close, contentDescription = "删除", tint = TextLow, modifier = Modifier.size(16.dp))
             }
         }
 
@@ -523,7 +523,7 @@ fun HistoryCard(
             Spacer(Modifier.height(Space.md))
             Hairline()
             Spacer(Modifier.height(Space.md))
-            Text("As spoken", color = TextLow, style = MaterialTheme.typography.labelSmall)
+            Text("按原话", color = TextLow, style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.height(2.dp))
             Text(item.rawText, color = TextMid, style = MaterialTheme.typography.bodySmall)
         }
@@ -559,18 +559,17 @@ private fun DictionaryTab(
         item {
             Panel {
                 Text(
-                    "Names, places and jargon get guessed at, and differently every time. " +
-                        "Anything in here is handed to the transcriber before it hears you.",
+                    "人名、地名和专业词最容易被猜错，而且每次猜得不一样。这里填的词会在转写前先告诉模型。",
                     color = TextMid,
                     style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(Modifier.height(Space.md))
-                SnippetField(newWord, onNewWord, "Word, e.g. Ntencane")
+                SnippetField(newWord, onNewWord, "单词，例：Ntencane")
                 Spacer(Modifier.height(Space.sm))
-                SnippetField(newSpelling, onNewSpelling, "Spell it like this (optional)")
+                SnippetField(newSpelling, onNewSpelling, "正确拼写（可选）")
                 Spacer(Modifier.height(Space.md))
                 PrimaryAction(
-                    text = "Add word",
+                    text = "添加单词",
                     enabled = newWord.isNotBlank(),
                     onClick = onAdd
                 )
@@ -581,7 +580,7 @@ private fun DictionaryTab(
             item {
                 Spacer(Modifier.height(Space.md))
                 Text(
-                    "From what you have dictated",
+                    "从你的转写记录里发现",
                     color = TextLow,
                     style = MaterialTheme.typography.labelSmall
                 )
@@ -612,9 +611,8 @@ private fun DictionaryTab(
             item {
                 Spacer(Modifier.height(Space.lg))
                 EmptyState(
-                    headline = "No words yet",
-                    body = "Add the names and terms that keep coming out wrong. Once you have " +
-                        "dictated a few times, suggestions appear above."
+                    headline = "还没有生词",
+                    body = "把老是写错的人名、术语加进来。转写几次之后，上面会自动出现建议。"
                 )
             }
         }
@@ -631,7 +629,7 @@ private fun DictionaryTab(
                         if (entry.spelling.isNotBlank()) {
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "written as ${entry.spelling}",
+                                text = "正确拼写：${entry.spelling}",
                                 color = TextMid,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -640,7 +638,7 @@ private fun DictionaryTab(
                     IconButton(onClick = { onDelete(entry.id) }, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Default.Delete,
-                            contentDescription = "Remove",
+                            contentDescription = "删除",
                             tint = TextLow,
                             modifier = Modifier.size(16.dp)
                         )

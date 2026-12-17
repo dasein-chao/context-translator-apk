@@ -43,7 +43,7 @@ object UpdateNotifier {
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                "App updates",
+                "版本更新",
                 // DEFAULT rather than HIGH: this should appear in the shade and wait
                 // there. A new version of a dictation app is not worth interrupting
                 // whatever someone is doing with a heads-up banner.
@@ -92,7 +92,7 @@ object UpdateNotifier {
         )
 
         val summary = release.notes.firstMeaningfulLine()
-            ?: "Tap to see what changed."
+            ?: "点开看看更新了什么。"
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)

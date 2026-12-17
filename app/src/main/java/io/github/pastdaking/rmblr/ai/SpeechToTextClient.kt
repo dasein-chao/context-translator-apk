@@ -50,16 +50,16 @@ object SpeechToTextClient {
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext Result.failure(
-                IllegalStateException("No $providerName key set. Add one in Settings, or switch back to Gemini.")
+                IllegalStateException("还没填 $providerName 的 Key，去「设置 → 模型和 Key」填好，或切回 Gemini。")
             )
         }
         if (baseUrl.isBlank() || model.isBlank()) {
             return@withContext Result.failure(
-                IllegalStateException("$providerName needs a base URL and a model name.")
+                IllegalStateException("$providerName 还没填接口地址和模型名。")
             )
         }
         if (wavBytes.size <= 44) {
-            return@withContext Result.failure(IllegalStateException("Nothing recorded."))
+            return@withContext Result.failure(IllegalStateException("没有录到声音。"))
         }
 
         try {
@@ -93,7 +93,7 @@ object SpeechToTextClient {
 
             val text = runCatching { JSONObject(raw).optString("text", "") }.getOrDefault("").trim()
             if (text.isBlank()) {
-                Result.failure(Exception("$providerName heard nothing in that recording."))
+                Result.failure(Exception("$providerName 没听出这段录音里的话。"))
             } else {
                 Result.success(text)
             }
@@ -108,7 +108,7 @@ object SpeechToTextClient {
         apiKey: String,
         providerName: String = "That provider"
     ): Result<String> = withContext(Dispatchers.IO) {
-        if (apiKey.isBlank()) return@withContext Result.failure(IllegalArgumentException("$providerName key cannot be empty."))
+        if (apiKey.isBlank()) return@withContext Result.failure(IllegalArgumentException("$providerName 的 Key 不能为空。"))
         val base = baseUrl.trim()
         if (base.isBlank()) {
             return@withContext Result.failure(
@@ -143,7 +143,7 @@ object SpeechToTextClient {
             val root = JSONObject(raw)
             root.optJSONObject("error")?.optString("message") ?: root.optString("message")
         }.getOrNull()
-        return if (message.isNullOrBlank()) "$providerName error (HTTP $code)"
-        else "$providerName error ($code): $message"
+        return if (message.isNullOrBlank()) "$providerName 出错（HTTP $code）"
+        else "$providerName 出错（$code）：$message"
     }
 }

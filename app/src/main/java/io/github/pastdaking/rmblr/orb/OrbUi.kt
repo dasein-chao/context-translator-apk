@@ -195,7 +195,7 @@ fun Orb(
                     // looks like. A globe means "the internet", not "translate this".
                     Icon(
                         imageVector = Icons.Default.Translate,
-                        contentDescription = "Translate what you copied",
+                        contentDescription = "翻译你复制的/屏幕上的消息",
                         tint = if (phase == OrbPhase.DONE) OnAccent else TextHigh,
                         modifier = Modifier.size(size * 0.5f)
                     )

@@ -31,17 +31,14 @@ enum class Provider(
         baseUrl = "",
         needsKey = false,
         keyHint = "AIzaSy...",
-        note = "Free from Google AI Studio. The key is stored on this device and calls " +
-            "Google directly. Best on African languages, and the only provider here that " +
-            "streams as you speak."
+        note = "到 Google AI Studio 免费领 Key。Key 只存在这台手机上，直接连 Google。"
     ),
     GROQ(
         label = "Groq",
         baseUrl = "https://api.groq.com/openai/v1",
         needsKey = true,
         keyHint = "gsk_...",
-        note = "Free from console.groq.com. Groq runs Whisper: quick and accurate in one " +
-            "language, but the model that struggles when you switch languages mid-sentence.",
+        note = "到 console.groq.com 免费领 Key。Groq 跑 Whisper：单语种又快又准，中途换语言容易乱。",
         editableModel = true
     ),
     MISTRAL(
@@ -49,9 +46,7 @@ enum class Provider(
         baseUrl = "https://api.mistral.ai/v1",
         needsKey = true,
         keyHint = "Mistral API key",
-        note = "From console.mistral.ai. Voxtral is Mistral's own transcriber and it is " +
-            "strong across European languages. Only the voxtral-mini models answer the " +
-            "transcription endpoint — voxtral-small is chat-only.",
+        note = "到 console.mistral.ai 领 Key。Voxtral 是 Mistral 自家的语音转写，欧洲语言较强。",
         editableModel = true
     ),
     OPENROUTER(
@@ -59,8 +54,7 @@ enum class Provider(
         baseUrl = "https://openrouter.ai/api/v1",
         needsKey = true,
         keyHint = "sk-or-...",
-        note = "From openrouter.ai. One key reaches Voxtral, GPT-4o Transcribe, Whisper and " +
-            "hundreds of text models — type whichever you want.",
+        note = "到 openrouter.ai 领 Key。一个 Key 能用 Voxtral、GPT-4o Transcribe、Whisper 和几百个文本模型，模型名自己填。",
         editableModel = true
     ),
     OPENAI(
@@ -68,16 +62,15 @@ enum class Provider(
         baseUrl = "https://api.openai.com/v1",
         needsKey = true,
         keyHint = "sk-...",
-        note = "Works if that is the key you already pay for.",
+        note = "已有 OpenAI 付费 Key 就直接用。",
         editableModel = true
     ),
     CUSTOM(
-        label = "Anything OpenAI-compatible",
+        label = "兼容 OpenAI 的服务（自定义）",
         baseUrl = "",
         needsKey = true,
-        keyHint = "API key",
-        note = "Your own base URL and model, including a server running on your own machine. " +
-            "Give the base URL up to and including /v1.",
+        keyHint = "API Key",
+        note = "自己填接口地址和模型名，本机搭的服务也可以（地址写到 /v1 为止）。",
         editableModel = true
     );
 

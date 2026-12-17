@@ -104,7 +104,7 @@ class LiveTranscriptionSession(
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (!ready && transcript.isEmpty()) {
-                    failure = IllegalStateException(reason.ifBlank { "Live transcription closed early." })
+                    failure = IllegalStateException(reason.ifBlank { "实时转写提前断开了。" })
                 }
                 turnDone = true
             }
@@ -235,7 +235,7 @@ class LiveTranscriptionSession(
                         when {
                             heard.isNotEmpty() -> Result.success(heard)
                             failure != null -> Result.failure(failure!!)
-                            else -> Result.failure(IllegalStateException("Nothing was said."))
+                            else -> Result.failure(IllegalStateException("没听到说话内容。"))
                         }
                     )
                     return@launch
@@ -250,7 +250,7 @@ class LiveTranscriptionSession(
     /** Give up on this dictation and let go of the socket. */
     fun cancel() {
         ended = true
-        settle(Result.failure(IllegalStateException("Cancelled.")))
+        settle(Result.failure(IllegalStateException("已取消。")))
     }
 
     private fun settle(result: Result<String>) {

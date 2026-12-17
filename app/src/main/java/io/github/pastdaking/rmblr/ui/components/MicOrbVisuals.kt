@@ -115,7 +115,7 @@ fun MicButton(
             } else {
                 Icon(
                     imageVector = Icons.Default.Mic,
-                    contentDescription = if (isRecording) "Stop recording" else "Start recording",
+                    contentDescription = if (isRecording) "停止录音" else "开始录音",
                     tint = if (isRecording || prominent) OnAccent else TextHigh,
                     modifier = Modifier.size(glyph)
                 )
