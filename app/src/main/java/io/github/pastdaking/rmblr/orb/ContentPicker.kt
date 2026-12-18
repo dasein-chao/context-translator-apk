@@ -21,15 +21,19 @@ data class Candidate(
     val mine: Boolean
 )
 
-/** 屏幕上的一块文字（一个气泡）及其位置。 */
-data class ScreenBlock(
-    val text: String,
-    val left: Int,
-    val top: Int,
-    val right: Int
-)
-
 object ContentPicker {
+
+    /**
+     * 屏幕上的一块文字（一个气泡）及其位置。
+     *
+     * 放在 object 里：外面按 `ContentPicker.ScreenBlock` 引用，编译才不会找不到。
+     */
+    data class ScreenBlock(
+        val text: String,
+        val left: Int,
+        val top: Int,
+        val right: Int
+    )
 
     const val TAG_CLIPBOARD = "剪贴板"
     const val TAG_OPPONENT = "对方"
