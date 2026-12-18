@@ -347,6 +347,29 @@ class FieldWatcherService : AccessibilityService() {
     }.getOrDefault("")
 
     /**
+     * 读屏拿到的全部消息块（不替用户挑）。
+     *
+     * 以前这里是"自动挑出对方这一轮说了什么"，挑错的时候用户看到的是完全对不上的
+     * 译文——引用块里的旧话、自己刚发的那条、标题栏，全混在一起。
+     *
+     * 现在只负责把屏幕上的话"原样搬出来"，每条带位置；哪些要翻、对方说了什么，
+     * 交给用户在选择器里勾。
+     */
+    fun screenBlocks(): List<ContentPicker.ScreenBlock> = runCatching {
+        val own = packageName
+        val root = activeAppRoot(own) ?: return@runCatching emptyList()
+        val dm = resources.displayMetrics
+        val col = Collector(dm.heightPixels)
+        try {
+            collectLeafTexts(root, col, 0)
+        } finally {
+            root.recycle()
+        }
+        col.lines.sortedBy { it.top }
+            .map { ContentPicker.ScreenBlock(it.text, it.left, it.top, it.right) }
+    }.getOrDefault(emptyList())
+
+    /**
      * 一次读屏的采集现场：结果 + 顺手记下的输入框位置。
      *
      * 聊天输入框永远在屏幕最下面，那一条横带上的文字——输入框的提示语、"发送"按钮、

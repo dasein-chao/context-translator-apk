@@ -40,6 +40,15 @@ object ScreenOcr {
     /** 一行识别结果 + 它在屏幕上的像素框。 */
     data class Line(val text: String, val rect: Rect)
 
+    /**
+     * 一块识别结果 + 它在屏幕上的像素框。
+     *
+     * 块比行粗：一段话、一个气泡通常是一块。以前按行拼，一句英文会被切成
+     * "A lot of people my / age around / here stay / up late..." 这种碎片，
+     * 拼回去给模型看就是一堆断句。现在按块给，一块就是一条完整的话。
+     */
+    data class Block(val text: String, val rect: Rect)
+
     private val latin: TextRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
@@ -96,6 +105,56 @@ object ScreenOcr {
     }
 
     /**
+     * 按"块"识别：一块 = 一段完整的话。
+     *
+     * 聊天界面上一条消息通常就是一块。给用户挑的时候，一块就是一条，不用把断成碎片的
+     * 句子再拼回去——以前按行拼，一句英文会被切成
+     * "A lot of people my / age around / here stay / up late..." 这种碎片。
+     */
+    suspend fun readBlocks(bitmap: Bitmap, script: OcrScript): Result<List<Block>> {
+        val recognizer = recognizerFor(script)
+        return suspendCancellableCoroutine { cont ->
+            val image = try {
+                InputImage.fromBitmap(bitmap, 0)
+            } catch (e: Throwable) {
+                if (cont.isActive) cont.resume(Result.failure(e))
+                return@suspendCancellableCoroutine
+            }
+            runCatching { recognizer.process(image) }
+                .onSuccess { task ->
+                    task.addOnSuccessListener { text ->
+                        val blocks = ArrayList<Block>()
+                        for (block in text.textBlocks) {
+                            val t = block.text.trim()
+                            if (t.isEmpty()) continue
+                            // 块的框取它所有行的并集。
+                            var l = Int.MAX_VALUE
+                            var t0 = Int.MAX_VALUE
+                            var r = Int.MIN_VALUE
+                            var b = Int.MIN_VALUE
+                            for (line in block.lines) {
+                                val br = line.boundingBox ?: continue
+                                if (br.left < l) l = br.left
+                                if (br.top < t0) t0 = br.top
+                                if (br.right > r) r = br.right
+                                if (br.bottom > b) b = br.bottom
+                            }
+                            if (l == Int.MAX_VALUE) continue
+                            blocks.add(Block(t, Rect(l, t0, r, b)))
+                        }
+                        if (cont.isActive) cont.resume(Result.success(blocks))
+                    }
+                    task.addOnFailureListener { e ->
+                        if (cont.isActive) cont.resume(Result.failure(e))
+                    }
+                }
+                .onFailure { e ->
+                    if (cont.isActive) cont.resume(Result.failure(e))
+                }
+        }
+    }
+
+    /**
      * 自动判断：先试拉丁（英文游戏最常见、最快），认不出东西再试日/韩/中。
      *
      * 认出来之后记住用的哪个语种，下次直接用它，不再一帧跑四遍。
@@ -139,6 +198,38 @@ object ScreenOcr {
             }
 
             // 什么都没认出来：把拉丁的结果交出去（可能只有数字，也算一次有效扫描）。
+            return latinResult
+        }
+
+        /**
+         * 按块读，语种判断跟 [read] 一样（记住上次成功用的语种）。
+         */
+        suspend fun readBlocks(bitmap: Bitmap): Result<List<Block>> {
+            val preferred = locked
+            if (preferred != null && preferred != OcrScript.AUTO) {
+                val first = readBlocks(bitmap, preferred)
+                val blocks = first.getOrNull()
+                if (!blocks.isNullOrEmpty() && hasRealText(blocks.map { Line(it.text, it.rect) })) {
+                    return Result.success(blocks)
+                }
+                synchronized(lock) { locked = null }
+            }
+
+            val latinResult = readBlocks(bitmap, OcrScript.LATIN)
+            val latinBlocks = latinResult.getOrNull()
+            if (!latinBlocks.isNullOrEmpty() && hasRealText(latinBlocks.map { Line(it.text, it.rect) })) {
+                synchronized(lock) { locked = OcrScript.LATIN }
+                return Result.success(latinBlocks)
+            }
+
+            for (script in listOf(OcrScript.JAPANESE, OcrScript.KOREAN, OcrScript.CHINESE)) {
+                val r = readBlocks(bitmap, script)
+                val blocks = r.getOrNull()
+                if (!blocks.isNullOrEmpty() && hasRealText(blocks.map { Line(it.text, it.rect) })) {
+                    synchronized(lock) { locked = script }
+                    return Result.success(blocks)
+                }
+            }
             return latinResult
         }
 

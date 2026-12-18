@@ -162,8 +162,6 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     // translating whatever is on the clipboard is still useful.
     private var translateMode by mutableStateOf(false)
     private var bubbleOpen by mutableStateOf(false)
-    /** 点了球之后先停在“读屏幕 / 读剪贴板”的小确认页，避免一碰就开翻。 */
-    private var choiceOpen by mutableStateOf(false)
     /** 补充信息页在前台时把悬浮球整层收起来（否则它会盖在编辑页上，朝点不到也看不全）。 */
     @Volatile
     private var promptOpen = false
@@ -184,6 +182,15 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     /** 这次气泡里的对方消息是从屏幕上读的（true）还是从剪贴板读的（false）。 */
     private var bubbleFromScreen by mutableStateOf(false)
 
+    /**
+     * 这次的内容是用户自己在选择器里勾出来的（不是应用替用户挑的）。
+     *
+     * 勾出来的来源可能是剪贴板、屏幕、或者两边都有，所以气泡里的来源标题要跟着变，
+     * 不能还写成"对方（读屏）"——那等于又回到了"来源不明、用户不知道翻的是啥"。
+     */
+    /** 气泡顶部的来源标题。空 = 用默认那套（剪贴板 / 读屏）。 */
+    private var bubbleSourceLabel by mutableStateOf("")
+
     /** 这段文字是截屏 + 本机 OCR 认出来的，不是从无障碍节点树读的。 */
     private var bubbleFromOcr by mutableStateOf(false)
 
@@ -194,6 +201,34 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private var bubblePeople by mutableStateOf<List<Pair<String, String>>>(emptyList())
     /** 对象选择弹层是否打开。 */
     private var bubblePersonPicker by mutableStateOf(false)
+
+    /**
+     * 选内容面板：点悬浮球就自动打开，把读到的东西摆出来让人勾。
+     *
+     * 以前这一步是"应用自己挑出对方这一轮说了什么"，挑错的时候用户看到的是完全对不上的
+     * 译文。猜错的代价太高，而用户一眼就能看出哪条该翻——所以改成摆出来让他点。
+     */
+    private var pickerOpen by mutableStateOf(false)
+    /** 剪贴板里的候选。单独放一份：读剪贴板要等焦点（160ms），读屏是同步的，
+     *  两者回填的先后顺序不固定——写进同一个变量会互相覆盖。 */
+    private var pickerClip by mutableStateOf<List<Candidate>>(emptyList())
+    /** 屏幕上的候选（无障碍节点树或截屏 OCR）。 */
+    private var pickerScreen by mutableStateOf<List<Candidate>>(emptyList())
+    /** 勾中的内容。用文本记，不用 id——候选列表会随"再读一次屏"重排，id 会漂。 */
+    private var pickerChecked by mutableStateOf<Set<String>>(emptySet())
+    /** 正在读剪贴板（要等焦点，160ms 左右）。 */
+    private var pickerClipLoading by mutableStateOf(false)
+    /** 正在读屏幕（截屏 OCR 可能要一两秒）。 */
+    private var pickerScreenLoading by mutableStateOf(false)
+    private var pickerNotice by mutableStateOf<String?>(null)
+
+    /** 面板上那个「正在读…」：两边都在读才算在读。 */
+    private val pickerLoading: Boolean
+        get() = pickerClipLoading || pickerScreenLoading
+
+    /** 面板里显示的完整清单：剪贴板在前、屏幕在后，跨组去重并重新编号。 */
+    private val pickerCandidates: List<Candidate>
+        get() = ContentPicker.merge(listOf(pickerClip, pickerScreen))
 
     // 游戏 / 视频画面翻译：截屏 → 本机 OCR → 翻译成中文，逐行浮在画面上。
     private var gameOpen by mutableStateOf(false)
@@ -224,9 +259,27 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         val ours = runCatching {
             clipboard?.primaryClipDescription?.label?.toString()?.startsWith("RMBLR") == true
         }.getOrDefault(false)
-        if (!ours && prefs.isTranslateEnabled()) OrbState.markCopied()
+        if (ours) {
+            cachedClip = emptyList()
+        } else {
+            if (prefs.isTranslateEnabled()) OrbState.markCopied()
+            // 顺手把内容存一份：Android 10+ 后台读剪贴板要靠抢焦点，那会让聊天窗口
+            // 失去焦点、键盘当场收起。刚复制完的话，内容其实此刻就在手上。
+            cachedClip = runCatching { readClipItemsNow() }.getOrDefault(emptyList())
+            cachedClipAt = System.currentTimeMillis()
+        }
     }
     private var clipboard: ClipboardManager? = null
+
+    /**
+     * 刚复制进来的内容（全部条目）。
+     *
+     * 抢焦点读剪贴板这招有个副作用：微信的输入框会失去焦点，键盘当场收起。
+     * 用户是"复制完对方的话 → 点悬浮球"，这时候把键盘收走很别扭。
+     * 所以复制那一刻就顺手存一份，点悬浮球时直接用存好的。
+     */
+    private var cachedClip by mutableStateOf<List<String>>(emptyList())
+    private var cachedClipAt by mutableStateOf(0L)
 
 
 
@@ -247,6 +300,9 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
 
         /** How long after a copy the orb stays offered before it gets out of the way. */
         private const val ARM_WINDOW_MS = 60_000L
+
+        /** 复制时存下的剪贴板内容多久之内算数。 */
+        private const val CLIP_CACHE_MS = 120_000L
 
 
 
@@ -339,7 +395,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         // While the bubble is up its own buttons need the touches, so the gesture layer
         // stands down. It consumes everything the rest of the time, which is why the fan
         // is driven from here rather than from Compose clickables.
-        view.setOnTouchListener { _, event -> if (bubbleOpen || choiceOpen || gameOpen) false else onTouch(event) }
+        view.setOnTouchListener { _, event -> if (bubbleOpen || pickerOpen || gameOpen) false else onTouch(event) }
 
         rootView = view
         runCatching { windowManager?.addView(view, params) }
@@ -366,7 +422,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                 // keyboard rule: holding the orb hides the keyboard, and issue #4 was
                 // that doing so yanked the orb out from under the gesture that opened
                 // the arc. You cannot pick a tone from a menu that vanishes.
-                val busy = OrbState.phase.value != OrbPhase.IDLE || menuOpen || bubbleOpen || choiceOpen || gameOpen || gameWorking
+                val busy = OrbState.phase.value != OrbPhase.IDLE || menuOpen || bubbleOpen || pickerOpen || gameOpen || gameWorking
 
                 // 球只在“正在跟人聊天（输入框聚焦/键盘在）”或“刚复制过东西”或“自己开了常驻”或“在游戏/视频里”时出现。
                 // 游戏/视频：横屏画面或 FLAG_IS_GAME 的应用，用同一个球点出「游戏画面翻译」。
@@ -539,9 +595,10 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                         }
                         recording -> { haptic(12); finishDictation() }
                         else -> {
-                            // 单击先弹来源确认页（屏幕消息 / 剪贴板），再开始翻译；不直接开翻，防手滑误触。
+                            // 单击：自动打开「选内容」面板——把读到的东西摆出来让用户勾，
+                            // 不再由应用自己猜「对方这一轮说了什么」（猜错过，代价太大）。
                             haptic(12)
-                            openChoice()
+                            openPicker()
                         }
                     }
                 }
@@ -690,6 +747,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                     translation = bubbleTranslation,
                     breakdown = bubbleBreakdown,
                     source = bubbleSource,
+                    sourceLabel = bubbleSourceLabel,
                     fromScreen = bubbleFromScreen,
                     fromOcr = bubbleFromOcr,
                     people = bubblePeople,
@@ -698,24 +756,30 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
                     onPickPerson = { pickPerson(it) },
                     onNewPerson = { newPerson() },
                     onClosePersonPicker = { bubblePersonPicker = false },
-                    onRetryScreen = { retryScreen() },
                     favs = bubbleFavs,
                     drafts = bubbleDrafts,
                     onFav = { favReply(it) },
                     onDraft = { draftReply(it) },
                     onPickDraft = { pickDraft(it) },
                     onRemoveDraft = { removeDraft(it) },
-                    onUseClipboard = { useClipboard() },
+                    onRepick = { openPicker() },
+                    onReadScreen = { openPickerThenReadScreen() },
                     onEditIntent = { editIntent() },
                     onRegenerate = { regenerate() }
                 )
-            } else if (choiceOpen) {
-                TranslateChoiceSheet(
-                    onScreen = { chooseSource(true) },
-                    onClipboard = { chooseSource(false) },
+            } else if (pickerOpen) {
+                ContentPickerPanel(
+                    candidates = pickerCandidates,
+                    checked = pickerChecked,
+                    notice = pickerNotice,
+                    loading = pickerLoading,
+                    onToggle = { togglePick(it) },
+                    onSetAll = { setAllPicks(it) },
+                    onAddScreen = { readScreenIntoPicker() },
+                    onConfirm = { confirmPicks() },
+                    onDismiss = { dismissPicker() },
                     onGame = { startGameTranslate() },
-                    onLive = { startLiveTranslate() },
-                    onDismiss = { cancelChoice() }
+                    onLive = { startLiveTranslate() }
                 )
             } else if (menuOpen) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -756,80 +820,130 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
 
     // ---------------------------------------------------------------- translation
 
-    private fun openChoice() {
-        if (bubbleOpen || choiceOpen || menuOpen || gameOpen) return
-        choiceOpen = true
-        expandWindow()
+    /**
+     * 点悬浮球 → 自动打开选择器：把读到的东西摆出来，让用户勾哪几条翻哪几条。
+     *
+     * 不再由应用自己猜「对方这一轮说了什么」。猜错的代价太高——用户看到的是完全对不上的
+     * 译文（自己的话、引用块里的旧话一起被翻了出来）。而用户一眼就能看出哪条该翻，
+     * 所以把选择权交回去。
+     */
+    private fun openPicker() {
+        if (pickerOpen || menuOpen || gameOpen) return
+        // 从气泡里点「重新选内容」进来：先把气泡收掉，否则两个面板会抢同一个窗口。
+        if (bubbleOpen) {
+            bubbleOpen = false
+            resetBubbleState()
+        }
         haptic(12)
-    }
+        pickerOpen = true
+        pickerClip = emptyList()
+        pickerScreen = emptyList()
+        pickerChecked = emptySet()
+        pickerNotice = null
+        pickerClipLoading = true
+        pickerScreenLoading = false
+        expandWindow()
 
-    private fun cancelChoice() {
-        if (!choiceOpen) return
-        choiceOpen = false
-        collapseWindow()
-    }
-
-    /** 在确认页里明确选了来源：屏幕（读屏，失败再退回剪贴板）或剪贴板。 */
-    private fun chooseSource(fromScreen: Boolean) {
-        if (!choiceOpen) return
-        choiceOpen = false
-        resetBubbleState()
-        if (fromScreen) {
-            translateClipboard()
-        } else {
-            bubbleOpen = true
-            expandWindow()
-            translateMode = true
-            readFromClipboard()
+        // 读剪贴板：一次读出全部条目（不是只有最近那一条）。
+        // Android 10+ 后台读剪贴板要靠焦点，得等一小会儿，所以是异步的。
+        readClipboardItems { items ->
+            pickerClip = ContentPicker.fromClipboard(items)
+            pickerClipLoading = false
+            if (pickerClip.isEmpty()) {
+                pickerNotice = "剪贴板里没有内容。先在聊天里长按复制对方的话" +
+                    "（可以多选，一次复制好几条），再点悬浮球；" +
+                    "或者点下面的「读屏幕上的消息」。"
+            }
         }
     }
 
     /**
-     * 读屏翻译：读当前屏幕上的聊天内容，读不到就明说，不拿剪贴板顶替。
+     * 打开选择器，顺手把屏幕上的消息也读进来。
      *
-     * 以前这里是读屏失败就悄悄换成剪贴板——用户点了"屏幕上的消息"，拿回来的却是
-     * 剪贴板里上次复制的东西，看起来像读屏在工作，其实是幌子。现在读屏读不到就
-     * 直接说读不到，并且把"改用剪贴板"做成一个明确的按钮，由用户自己决定。
+     * 气泡里那个「读屏幕上的消息」按钮走这条：用户明确说了要看屏幕，那就一次把两边
+     * 都摆出来，不用先开面板再点一次「读屏幕上的消息」。
      */
-    private fun translateClipboard() {
-        // 先读屏幕（无障碍读屏，免复制）：在点击那一刻、气泡还没展开前读，避免读到我们自己的窗口。
-        val screen = runCatching { FieldWatcherService.instance?.screenText() }.getOrNull().orEmpty().trim()
-        resetBubbleState()
-        bubbleWorking = true
-        bubbleOpen = true
-        expandWindow()
-        haptic(14)
+    private fun openPickerThenReadScreen() {
+        openPicker()
+        readScreenIntoPicker()
+    }
 
-        if (screen.isNotBlank()) {
-            bubbleSource = screen
-            bubbleFromScreen = true
-            generate(screen)
+    /** 读剪贴板里的**全部**条目，不只是最近那一条。 */
+    private fun readClipboardItems(then: (List<String>) -> Unit) {
+        // 复制那一刻存下来的内容：直接用，不用抢焦点，也就不会把聊天窗口的键盘收走。
+        val cached = cachedClip
+        if (cached.isNotEmpty() && System.currentTimeMillis() - cachedClipAt < CLIP_CACHE_MS) {
+            then(cached)
             return
         }
 
-        // 无障碍节点树里读不到（微信等软件不把消息正文交给无障碍）：
-        // 那就真的去看一眼屏幕——截一张图用本机离线 OCR 认字。
-        // 这仍然是"读屏幕上的内容"，不是拿剪贴板顶替。
-        readScreenByOcr()
+        params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        runCatching { windowManager?.updateViewLayout(rootView, params) }
+
+        // 窗口管理器需要一拍才真的把焦点交过来；同一帧读回来必定是 null。
+        handler.postDelayed({
+            val items = runCatching { readClipItemsNow() }.getOrDefault(emptyList())
+
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            runCatching { windowManager?.updateViewLayout(rootView, params) }
+            then(items)
+        }, 160)
     }
 
     /**
-     * 读屏的最后一张牌：截屏 + 本机 OCR。
+     * 直接读剪贴板里的全部条目。
      *
-     * 节点树读不到的时候，这是唯一还能真正读到屏幕上文字的办法：截屏只在本机做，
-     * 用打包进 APK 的离线 OCR 认字，然后走和读屏完全一样的规则划出「对方这一轮说了什么」。
-     *
-     * 截屏前必须先把自己的界面藏起来——气泡盖在聊天上，截进来就是我们自己的字，
-     * 认出来的是上次翻译的内容，全是错的。
+     * 多个 item 一起读：微信长按多选复制时，剪贴板里会躺着好几条消息。应用以前只取
+     * `getItemAt(0)`（最近复制的那一条），对方说了三句就只翻一句。
      */
-    private fun readScreenByOcr() {
+    private fun readClipItemsNow(): List<String> {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return emptyList()
+        val clip = cm.primaryClip ?: return emptyList()
+        return (0 until clip.itemCount).mapNotNull { i ->
+            runCatching { clip.getItemAt(i).coerceToText(this).toString() }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
+        }
+    }
+
+    /** 勾一条 / 取消勾一条。勾选状态按文本记：候选列表会随「再读一次屏」重排，序号会漂。 */
+    private fun togglePick(text: String) {
+        pickerChecked = if (text in pickerChecked) pickerChecked - text else pickerChecked + text
+    }
+
+    /** 全选 / 清空。 */
+    private fun setAllPicks(on: Boolean) {
+        pickerChecked = if (on) pickerCandidates.map { it.text }.toSet() else emptySet()
+    }
+
+    /**
+     * 再读一次屏幕上的消息，追加进候选清单（不清掉已有的剪贴板候选）。
+     *
+     * 无障碍节点树读不到时（微信不把消息正文交给系统），最后一张牌是截屏 + 本机离线
+     * OCR。截屏前必须把自己的面板藏起来——面板盖在聊天上，截进来就是我们自己的字。
+     */
+    private fun readScreenIntoPicker() {
+        if (pickerScreenLoading) return
+        pickerScreenLoading = true
+        pickerNotice = null
+        haptic(12)
+
+        // 先试节点树：便宜、准，而且不会惊动用户。
         val svc = FieldWatcherService.instance
         if (svc == null) {
-            showReadFailure("无障碍服务没在运行。到 设置 → 无障碍 → 看哪翻哪 打开它，再点一次。")
+            pickerScreenLoading = false
+            pickerNotice = "无障碍服务没在运行。到 设置 → 无障碍 → 看哪翻哪 打开它，再点一次。"
             return
         }
+        val dm = resources.displayMetrics
+        val blocks = runCatching { svc.screenBlocks() }.getOrDefault(emptyList())
+        val acc = ContentPicker.fromScreen(blocks, dm.widthPixels, dm.heightPixels)
+        if (acc.isNotEmpty()) {
+            pickerScreen = ContentPicker.merge(listOf(pickerScreen, acc))
+            pickerScreenLoading = false
+            return
+        }
+
         scope.launch {
-            bubbleWorking = true
             val wasVisible = rootView?.visibility == View.VISIBLE
             if (wasVisible) {
                 rootView?.visibility = View.INVISIBLE
@@ -840,89 +954,80 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             if (wasVisible) rootView?.visibility = View.VISIBLE
             val bmp = shot.getOrNull()
             if (bmp == null) {
-                showReadFailure(shot.exceptionOrNull()?.message)
+                pickerScreenLoading = false
+                pickerNotice = shot.exceptionOrNull()?.message
+                    ?: runCatching { svc.readScreenHint() }.getOrNull()
+                    ?: "没读到屏幕上的消息。再点一次「读屏幕上的消息」试试。"
                 return@launch
             }
             val w = bmp.width
             val h = bmp.height
-            val ocr = ocrDetector.read(bmp)
+            val ocrBlocks = ocrDetector.readBlocks(bmp).getOrNull().orEmpty()
             runCatching { bmp.recycle() }
-            val lines = ocr.getOrNull().orEmpty().map {
-                ScreenText.Line(it.text, it.rect.left, it.rect.top, it.rect.right)
+            val cands = ContentPicker.fromScreen(
+                ocrBlocks.map {
+                    ContentPicker.ScreenBlock(it.text, it.rect.left, it.rect.top, it.rect.right)
+                },
+                w,
+                h
+            )
+            pickerScreen = ContentPicker.merge(listOf(pickerScreen, cands))
+            pickerScreenLoading = false
+            if (cands.isEmpty()) {
+                pickerNotice = runCatching { svc.readScreenHint() }.getOrNull()
+                    ?: "没从画面上认出文字。往上滚一点让对方的话露出来，再点一次。"
             }
-            val text = ScreenText.joinForModel(ScreenText.pickOpponentLines(lines, w, h))
-            if (text.isBlank()) {
-                showReadFailure()
-                return@launch
-            }
-            bubbleSource = text
-            bubbleFromScreen = true
-            bubbleFromOcr = true
-            generate(text)
         }
     }
 
-    /** 读不到就说清楚为什么，并给出「改用剪贴板」——但绝不偷偷替用户换来源。 */
-    private fun showReadFailure(detail: String? = null) {
-        bubbleWorking = false
-        bubbleFromScreen = true
-        bubbleFromOcr = false
-        bubbleNotice = detail?.takeIf { it.isNotBlank() }
-            ?: runCatching { FieldWatcherService.instance?.readScreenHint() }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: "没读到屏幕上的消息。确认一下聊天窗口在屏幕上、对方的话能看见，" +
-                "再不行就用「改用剪贴板」。"
+    /** 确认：把勾中的那几条拼成一段，交给模型。 */
+    private fun confirmPicks() {
+        val selected = pickerCandidates.filter { it.text in pickerChecked }
+        if (selected.isEmpty()) {
+            pickerNotice = "先勾要翻的那几条。"
+            return
+        }
+        val text = ContentPicker.join(selected)
+        pickerOpen = false
+        pickerClip = emptyList()
+        pickerScreen = emptyList()
+        pickerChecked = emptySet()
+        pickerNotice = null
+        pickerClipLoading = false
+        pickerScreenLoading = false
+
+        resetBubbleState()
+        bubbleSource = text
+        bubbleSourceLabel = pickedLabel(selected)
+        bubbleFromScreen = selected.any { it.tag != ContentPicker.TAG_CLIPBOARD }
+        bubbleOpen = true
+        expandWindow()
+        haptic(14)
+        generate(text)
     }
 
-    /** 回退路线：从剪贴板读对方消息（屏幕上读不到文字时用，或用户手动点「改用剪贴板」）。 */
-    private fun readFromClipboard() {
-        bubbleFromScreen = false
-        bubbleWorking = true
-        bubbleError = null
-        bubbleNotice = null
-        readClipboardWithFocus { copied ->
-            if (copied.isNullOrBlank()) {
-                bubbleWorking = false
-                bubbleError = "没读到屏幕上的消息，剪贴板也是空的。先复制对方那句话，再点悬浮球。"
-                return@readClipboardWithFocus
-            }
-            bubbleSource = copied
-            generate(copied)
+    /** 勾的内容来自哪儿，气泡里就写清楚——来源不明用户就没法判断译文对不对。 */
+    private fun pickedLabel(selected: List<Candidate>): String {
+        val clip = selected.count { it.tag == ContentPicker.TAG_CLIPBOARD }
+        val scr = selected.size - clip
+        return when {
+            clip > 0 && scr > 0 -> "你选的（剪贴板 $clip 条 + 屏幕 $scr 条）："
+            clip > 0 -> "你选的（剪贴板 $clip 条）："
+            scr > 0 -> "你选的（屏幕 $scr 条）："
+            else -> "你选的内容："
         }
     }
 
-    private fun useClipboard() {
-        if (bubbleWorking) return
-        haptic(12)
-        bubbleReplies = emptyList()
-        bubbleTranslation = ""
-        bubbleBreakdown = emptyList()
-        bubbleRead = ""
-        bubbleText = null
-        readFromClipboard()
-    }
-
-    /**
-     * 重新读一次屏幕。
-     *
-     * 读屏读不到时给了这个按钮：可能是刚滚了一下、消息还没进屏幕，或者刚才读的时候
-     * 聊天窗口不在前台。重读一次是最直接的补救，不用退出重进。
-     */
-    private fun retryScreen() {
-        if (bubbleWorking) return
-        haptic(12)
-        bubbleNotice = null
-        bubbleError = null
-        bubbleWorking = true
-        val screen = runCatching { FieldWatcherService.instance?.screenText() }.getOrNull().orEmpty().trim()
-        if (screen.isNotBlank()) {
-            bubbleSource = screen
-            bubbleFromScreen = true
-            bubbleFromOcr = false
-            generate(screen)
-        } else {
-            // 还是读不到节点树，那就再去看一眼屏幕（截屏 + 离线 OCR）。
-            readScreenByOcr()
-        }
+    private fun dismissPicker() {
+        if (!pickerOpen) return
+        pickerOpen = false
+        pickerClip = emptyList()
+        pickerScreen = emptyList()
+        pickerChecked = emptySet()
+        pickerNotice = null
+        pickerClipLoading = false
+        pickerScreenLoading = false
+        collapseWindow()
     }
 
     /**
@@ -1030,6 +1135,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         bubbleBreakdown = emptyList()
         bubbleFavs = emptyList()
         bubbleSource = ""
+        bubbleSourceLabel = ""
         bubbleFromScreen = false
         bubbleFromOcr = false
         bubblePerson = ""
@@ -1269,7 +1375,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
      * 一个接你的手，一个只负责显示。
      */
     private fun startLiveTranslate() {
-        choiceOpen = false
+        pickerOpen = false
         collapseWindow()
         haptic(14)
         runCatching {
@@ -1289,7 +1395,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         if (gameWorking) return
         gameJob?.cancel()
         gameJob = null
-        choiceOpen = false
+        pickerOpen = false
         gameOpen = true
         gameWorking = true
         gameError = null
@@ -1390,28 +1496,6 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         collapseWindow()
     }
 
-    private fun readClipboardWithFocus(then: (String?) -> Unit) {
-        params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-        runCatching { windowManager?.updateViewLayout(rootView, params) }
-
-        // The window manager needs a beat to actually hand focus over; reading in the
-        // same frame reliably comes back null.
-        handler.postDelayed({
-            val copied = runCatching {
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.primaryClip
-                    ?.takeIf { it.itemCount > 0 }
-                    ?.getItemAt(0)
-                    ?.coerceToText(this)
-                    ?.toString()
-            }.getOrNull()
-
-            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            runCatching { windowManager?.updateViewLayout(rootView, params) }
-            then(copied)
-        }, 160)
-    }
-
     private fun copyBubble() {
         val text = bubbleText ?: return
         runCatching {
@@ -1427,7 +1511,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         OrbState.clearCopied()
         translateMode = prefs.isTranslateEnabled()
         bubbleOpen = false
-        choiceOpen = false
+        pickerOpen = false
         bubbleWorking = false
         resetBubbleState()
         bubbleDrafts = emptyList()

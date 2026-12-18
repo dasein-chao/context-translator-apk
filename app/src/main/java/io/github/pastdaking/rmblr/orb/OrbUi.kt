@@ -378,6 +378,8 @@ fun TranslationBubble(
     translation: String = "",
     breakdown: List<Translator.Gloss> = emptyList(),
     source: String = "",
+    /** 来源标题。留空就用默认那套（剪贴板/读屏）；用户自己在选择器里挑过就写明"你选的内容"。 */
+    sourceLabel: String = "",
     fromScreen: Boolean = true,
     fromOcr: Boolean = false,
     people: List<Pair<String, String>> = emptyList(),
@@ -392,8 +394,10 @@ fun TranslationBubble(
     onDraft: (Translator.Reply) -> Unit = {},
     onPickDraft: (Int) -> Unit = {},
     onRemoveDraft: (Int) -> Unit = {},
-    onUseClipboard: () -> Unit = {},
-    onRetryScreen: () -> Unit = {},
+    /** 重新挑内容：回到选择器面板。 */
+    onRepick: () -> Unit = {},
+    /** 读屏幕上的消息：回到选择器，并顺手把屏幕上的内容读进来。 */
+    onReadScreen: () -> Unit = {},
     onEditIntent: () -> Unit = {},
     onRegenerate: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -472,10 +476,11 @@ fun TranslationBubble(
                 Box(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
-                        // 来源必须写清楚：读屏来的还是剪贴板来的。用户上次看到"对方：…"
-                        // 却不知道那是剪贴板里的旧内容，这就是"识屏是个幌子"的由来。
+                        // 来源必须写清楚：读屏来的还是剪贴板来的、还是用户自己勾的。
+                        // 用户上次看到"对方：…"却不知道那是剪贴板里的旧内容，
+                        // 这就是"识屏是个幌子"的由来。
                         Text(
-                            text = when {
+                            text = if (sourceLabel.isNotBlank()) sourceLabel else when {
                                 !fromScreen -> "对方（剪贴板）："
                                 // 图像识别来的也说清楚：用户要知道这文字是怎么来的。
                                 fromOcr -> "对方（读屏·看图识别）："
@@ -492,22 +497,20 @@ fun TranslationBubble(
                             maxLines = 4
                         )
                     }
-                    if (fromScreen) {
-                        Box(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "改用剪贴板",
-                            color = Accent,
-                            fontSize = 11.sp,
-                            modifier = Modifier
-                                .clip(CutCornerShape(8.dp))
-                                .clickable { onUseClipboard() }
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
-                    }
+                    Box(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "重新选内容",
+                        color = Accent,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .clip(CutCornerShape(8.dp))
+                            .clickable { onRepick() }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
                 }
             }
 
-            // 读屏失败时，明确给出"改用剪贴板"的按钮——由用户点，不自动换。
+            // 没读到内容时，明确给出「重新选内容」——由用户点，不自动换来源。
             if (screenFailed) {
                 Box(modifier = Modifier.height(10.dp))
                 Row(
@@ -516,22 +519,22 @@ fun TranslationBubble(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "改用剪贴板里的文字",
+                        text = "重新选内容",
                         color = Accent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clip(CutCornerShape(10.dp))
-                            .clickable { onUseClipboard() }
+                            .clickable { onRepick() }
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     )
                     Text(
-                        text = "重新读一次屏",
+                        text = "读屏幕上的消息",
                         color = TextMid,
                         fontSize = 13.sp,
                         modifier = Modifier
                             .clip(CutCornerShape(10.dp))
-                            .clickable { onRetryScreen() }
+                            .clickable { onReadScreen() }
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     )
                 }
@@ -717,6 +720,226 @@ fun TranslationBubble(
             )
         }
     }
+}
+
+/**
+ * 选内容面板：把读到的东西摆出来，用户勾哪几条就翻哪几条。
+ *
+ * 为什么不让应用自己挑：对方一次经常发好几条，而"哪几条是这一轮该翻的"只有用户
+ * 知道。以前应用自作主张地挑，挑错的时候用户看到的是完全对不上的译文（引用块里的
+ * 旧话、自己刚发的那条、标题栏全混在一起），还不如把原文摆出来让他点。
+ *
+ * 两组来源：
+ * - 剪贴板：微信里长按多选复制，剪贴板里会躺着好几条。以前只取最近那一条，
+ *   对方说了三句就只翻一句。
+ * - 屏幕上的消息：认出来的是什么就是什么，标清楚是谁说的，勾不勾由用户定。
+ *
+ * 勾选状态按文本记（不是按序号）：候选列表会随着"再读一次屏"增删，序号会漂。
+ */
+@Composable
+fun ContentPickerPanel(
+    candidates: List<Candidate>,
+    checked: Set<String>,
+    notice: String?,
+    loading: Boolean,
+    onToggle: (String) -> Unit,
+    onSetAll: (Boolean) -> Unit,
+    onAddScreen: () -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    onGame: () -> Unit = {},
+    onLive: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val clip = candidates.filter { it.tag == ContentPicker.TAG_CLIPBOARD }
+    val screen = candidates.filter { it.tag != ContentPicker.TAG_CLIPBOARD }
+
+    // 面板贴在屏幕**下半部分**，上面留出聊天窗口。
+    //
+    // 以前是居中大卡片 + 全屏黑幕：用户要判断"屏幕上那几条是要翻的"，却什么也看不见，
+    // 只能凭面板里那几行字猜。挑内容这件事，看一眼原对话是基本功。
+    Box(
+        contentAlignment = Alignment.BottomCenter,
+        modifier = modifier
+            .fillMaxSize()
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = {}
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 10.dp)
+                .fillMaxWidth()
+                // 卡片最多占屏幕 72%，剩下 28% 留给聊天窗口。
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp)
+                .clip(CutCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(Surface)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {}
+                )
+                .padding(16.dp)
+        ) {
+            // 顶部：标题 + 永远在的关闭按钮。
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "选要翻译的内容",
+                        color = TextHigh,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "对方一次可能发好几条，勾上要翻的那几条",
+                        color = TextMid,
+                        fontSize = 12.sp
+                    )
+                }
+                Box(modifier = Modifier.width(8.dp))
+                BubbleCloseButton(onDismiss)
+            }
+            // 字幕/实时翻译是另外两种模式，挂在标题下面当小链接，不抢主按钮的位置。
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "译画面字幕：",
+                    color = TextMid,
+                    fontSize = 11.sp
+                )
+                PickerSmallAction("游戏 / 视频", onGame)
+                PickerSmallAction("实时", onLive)
+            }
+            Box(modifier = Modifier.height(6.dp))
+
+            // 中间：可滚动的候选清单。
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (loading) {
+                    Text("正在读…", color = TextMid, fontSize = 13.sp)
+                    Box(modifier = Modifier.height(8.dp))
+                }
+                if (notice != null && notice.isNotBlank()) {
+                    Text(notice, color = Good, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Box(modifier = Modifier.height(8.dp))
+                }
+                if (clip.isNotEmpty()) {
+                    PickerSectionTitle("剪贴板里的（长按多选复制时这里会有好几条）")
+                    clip.forEach { c -> CandidateRow(c, c.text in checked) { onToggle(c.text) } }
+                    Box(modifier = Modifier.height(8.dp))
+                }
+                if (screen.isNotEmpty()) {
+                    PickerSectionTitle("屏幕上的")
+                    screen.forEach { c -> CandidateRow(c, c.text in checked) { onToggle(c.text) } }
+                    Box(modifier = Modifier.height(8.dp))
+                }
+                if (clip.isEmpty() && screen.isEmpty() && !loading) {
+                    Text(
+                        text = "没读到内容。先在聊天里长按复制对方的话，再点悬浮球；" +
+                            "或者点下面的「读屏幕上的消息」。",
+                        color = TextMid,
+                        fontSize = 13.sp
+                    )
+                    Box(modifier = Modifier.height(8.dp))
+                }
+            }
+
+            Box(modifier = Modifier.height(10.dp))
+
+            // 底部操作条固定在卡片底部，够得着。
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                PickerSmallAction("全选") { onSetAll(true) }
+                PickerSmallAction("清空") { onSetAll(false) }
+                PickerSmallAction("读屏幕上的消息", onAddScreen)
+                Box(modifier = Modifier.weight(1f))
+                Text(
+                    text = if (checked.isEmpty()) "先勾几条" else "翻译选中的 ${checked.size} 条",
+                    color = if (checked.isEmpty()) TextMid else Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(CutCornerShape(10.dp))
+                        .background(if (checked.isEmpty()) Raised else Accent)
+                        .clickable(enabled = checked.isNotEmpty()) { onConfirm() }
+                        .padding(horizontal = 14.dp, vertical = 11.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerSectionTitle(text: String) {
+    Text(text, color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    Box(modifier = Modifier.height(4.dp))
+}
+
+@Composable
+private fun CandidateRow(c: Candidate, on: Boolean, onToggle: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .clip(CutCornerShape(10.dp))
+            .background(if (on) Accent.copy(alpha = 0.16f) else Raised)
+            .clickable { onToggle() }
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CutCornerShape(6.dp))
+                .background(if (on) Accent else Color.Transparent)
+                .border(1.dp, if (on) Accent else Line, CutCornerShape(6.dp))
+        ) {
+            if (on) Text("✓", color = Color.White, fontSize = 13.sp)
+        }
+        Box(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = c.tag,
+                color = if (c.mine) TextMid else Accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = c.text,
+                color = TextHigh,
+                fontSize = 14.sp,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun PickerSmallAction(label: String, onClick: () -> Unit) {
+    Text(
+        text = label,
+        color = Accent,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .clip(CutCornerShape(8.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+    )
 }
 
 /**
@@ -987,112 +1210,6 @@ private fun BubbleAction(label: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     )
-}
-
-/**
- * 点悬浮球后的确认页：先选“读哪一段”，再开始翻译。
- * 单击直接开翻容易被手滑/误触带偏，也分不清读的是屏幕还是剪贴板；这里把来源摆明。
- */
-@Composable
-fun TranslateChoiceSheet(
-    onScreen: () -> Unit,
-    onClipboard: () -> Unit,
-    onGame: () -> Unit = {},
-    onLive: () -> Unit = {},
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .fillMaxSize()
-            .background(Scrim.copy(alpha = 0.58f))
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onDismiss
-            )
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .fillMaxWidth()
-                .clip(CutCornerShape(18.dp))
-                .background(Surface)
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = {}
-                )
-                .padding(18.dp)
-        ) {
-            Text("翻译哪段？", color = TextHigh, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Box(modifier = Modifier.height(4.dp))
-            Text("先选来源再翻，选错了不会改动你的聊天内容。", color = TextMid, fontSize = 12.sp)
-
-            Box(modifier = Modifier.height(12.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CutCornerShape(12.dp))
-                    .background(Raised)
-                    .clickable { onScreen() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Text("屏幕上的消息", color = TextHigh, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text("读当前聊天窗口里对方发的文字，不用先复制", color = TextMid, fontSize = 12.sp)
-            }
-            Box(modifier = Modifier.height(8.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CutCornerShape(12.dp))
-                    .background(Raised)
-                    .clickable { onClipboard() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Text("剪贴板里的文字", color = TextHigh, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text("读你刚刚长按复制的那句对方消息（最准）", color = TextMid, fontSize = 12.sp)
-            }
-            Box(modifier = Modifier.height(8.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CutCornerShape(12.dp))
-                    .background(Raised)
-                    .clickable { onGame() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Text("游戏 / 视频画面", color = TextHigh, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text("截屏认出画面里的外语并翻成中文，不用复制；图片只在本机识别，只把文字发给翻译模型", color = TextMid, fontSize = 12.sp)
-            }
-            Box(modifier = Modifier.height(8.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CutCornerShape(12.dp))
-                    .background(Raised)
-                    .clickable { onLive() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Text("实时翻译（持续）", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text("开了就一直扫画面，新出现的文字立刻翻成中文；译文浮在原文旁边，不挡你操作", color = TextMid, fontSize = 12.sp)
-            }
-            Box(modifier = Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Text(
-                    "取消",
-                    color = Accent,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .clip(CutCornerShape(10.dp))
-                        .clickable { onDismiss() }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                )
-            }
-        }
-    }
 }
 
 /** 一条画面翻译结果：屏幕原文 + 中文译文 + 它在屏幕上的像素框（null 表示没定位到）。 */

@@ -135,8 +135,67 @@ rmblr-clean/app/src/main/java/io/github/pastdaking/rmblr/
 
 ```bash
 cd rmblr-clean
-./gradlew testDebugUnitTest      # 26 条读屏纯逻辑单测
+./gradlew testDebugUnitTest      # 26 条读屏纯逻辑单测 + 22 条候选清单单测
 ./gradlew assembleRelease        # 出 APK
 ```
 
 `context-translator/` 是网页版教程（静态站），改动后需要重新部署。
+
+---
+
+## 9. 2026-12-16 改版：不再自动猜，改成用户勾选
+
+### 问题
+1. **识屏判定错**：原来只看气泡左边缘（`left >= screenWidth/2`）。微信里对方那条长
+   消息气泡横跨大半屏，左边缘早就在中线左边 → 用户自己刚发的那条被当成对方的话翻出去。
+2. **只读最近一条**：剪贴板只取 `primaryClip.getItemAt(0)`。对方一次发三句就只翻一句。
+3. **面板挡住要选的内容**：全屏黑幕 + 居中大卡片，用户判断「屏幕上那几条该翻」时
+   什么也看不见。
+
+### 做法：候选清单 + 用户勾选
+`app/src/main/java/io/github/pastdaking/rmblr/orb/ContentPicker.kt`（纯函数层，可 JVM 单测）：
+
+| 函数 | 作用 |
+|---|---|
+| `fromClipboard(items)` | 剪贴板**全部条目**按行拆成一条条候选（去重、去空行、压空白） |
+| `fromScreen(blocks, w, h)` | 屏幕气泡块 → 候选，标「对方 / 我 / 屏幕」 |
+| `merge(groups)` | 跨组去重 + **重新编号**（两组各自从 0 编号直接拼会撞号） |
+| `join(selected)` | 勾中的用换行拼成一段，1200 字截断 |
+| `sideOf(left, right, screenWidth)` | **两侧留白比**判定左右（见下） |
+
+`sideOf` 是修「识屏完全不对」的关键：不再看左边缘，改看左右留白谁明显小。
+`dl*2 > dr*3` → 我说的；`dl*3 < dr*2` → 对方说的；差不多 → 不猜，标「屏幕」。
+
+### 交互流程
+单击悬浮球 → 自动弹出「选要翻译的内容」面板（不再自动读最近一条开翻）：
+- 候选分两组列：**剪贴板里的** / **屏幕上的**（点「读屏幕上的消息」才读屏）
+- 每条前面一个勾选框，勾选状态**按文本记**（不是按序号——候选列表会随「再读一次屏」增删，序号会漂）
+- 底部固定操作条：全选 / 清空 / 读屏幕上的消息 / 「翻译选中的 N 条」
+- 面板**贴在屏幕下半部分**（最多占 72%），上面留出聊天窗口可见
+
+### 剪贴板缓存（避免抢焦点收走键盘）
+Android 10+ 后台读剪贴板必须抢焦点（临时去掉 `FLAG_NOT_FOCUSABLE`），会让聊天窗口
+失去焦点、**键盘当场收起**。改用 `OnPrimaryClipChangedListener` 在复制那一刻顺手存
+一份（`cachedClip` / `cachedClipAt`，有效期 `CLIP_CACHE_MS = 120s`），点悬浮球时直接用
+存好的，不抢焦点。没缓存时才走老的抢焦点路径兜底。
+
+### 涉及文件
+- `orb/ContentPicker.kt`（新）— 候选清单纯逻辑
+- `orb/OrbOverlayService.kt` — `openPicker` / `openPickerThenReadScreen` / `readClipboardItems`
+  / `readClipItemsNow` / `togglePick` / `setAllPicks` / `readScreenIntoPicker` / `confirmPicks`
+  / `pickedLabel` / `dismissPicker`；状态拆成 `pickerClip` + `pickerScreen`
+  （回填时机不同，写同一个变量会互相覆盖）和 `pickerClipLoading` + `pickerScreenLoading`
+  （否则屏幕读取会被 loading 标志卡死）
+- `orb/OrbUi.kt` — `ContentPickerPanel`（新，贴底布局）、`TranslationBubble` 加
+  `sourceLabel` / `onRepick` / `onReadScreen`；删掉废弃的 `TranslateChoiceSheet`
+- `orb/ScreenOcr.kt` — `readBlocks()` 块级识别（按行切会把一句英文切成碎片）
+- `orb/FieldWatcherService.kt` — `screenBlocks()` 只把屏幕上的话原样搬出，不替用户挑
+- `test/.../ContentPickerTest.kt`（新，22 条用例）
+
+### 还没做 / 需要真机验
+- **未做真机验证**（本机没有 Android SDK，编译只靠 CI）。
+- 面板开着的时候**上方的聊天看得见但点不动**（悬浮窗是全屏的，触摸全被它吃掉）。
+  翻页看更多消息要先关掉面板再滚，再点悬浮球重新开。
+- OCR 分支会把悬浮层设成 INVISIBLE 再截屏（220ms），截屏那一瞬间屏幕会闪一下。
+- OCR 块的实际左右边界未知，`sideOf` 可能把长消息标成「屏幕」——现在由用户自己勾，
+  标错不致命。
