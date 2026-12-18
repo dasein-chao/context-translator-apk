@@ -3,7 +3,10 @@ package io.github.pastdaking.rmblr.ai
 import android.content.Context
 import android.util.Base64
 import io.github.pastdaking.rmblr.data.PreferencesManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -31,6 +34,38 @@ object CloudMemory {
     private const val CACHE = "ct_memory_cache"
     private const val K_SNAP = "snapshot"
     private const val K_SHA = "sha"
+
+    private const val LOG_MAX = 120      // 每个对象最多留多少条时间线
+    private const val LOG_FEED = 30      // 每次生成喂给模型最近多少条
+    private const val CLIPS_MAX = 60     // 复制账本最多留多少条
+
+    /**
+     * 只改本机缓存的快照写入：不碰网络、立刻返回。
+     *
+     * 点开面板时列表必须先出来，不能等 GitHub/云端的往返。改动串行化（localLock），
+     * 免得时间线、复制账本、旧的三轮记录互相把对方刚写的内容覆盖掉。
+     */
+    private val localLock = Any()
+
+    /** 后台推送用：本机缓存已经改完，推云端慢就慢慢来。 */
+    private val pushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun editSnap(ctx: Context, edit: (JSONObject) -> Boolean): Pair<JSONObject, Long>? =
+        synchronized(localLock) {
+            runCatching {
+                val snap = loadSnap(ctx)
+                if (!edit(snap)) return@runCatching null
+                val savedAt = System.currentTimeMillis()
+                snap.put("savedAt", savedAt)
+                if (!snap.has("v")) snap.put("v", 1)
+                cache(ctx).edit().putString(K_SNAP, snap.toString()).apply()
+                snap to savedAt
+            }.getOrNull()
+        }
+
+    private fun pushAsync(ctx: Context, prefs: PreferencesManager, snap: JSONObject, savedAt: Long) {
+        pushScope.launch { runCatching { push(ctx, prefs, snap, savedAt) } }
+    }
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -112,7 +147,7 @@ object CloudMemory {
 
     // ---------------------------------------------------------------- read
 
-    /** 拼进 prompt 的语境段：当前对象的背景 + 最近 6 轮。没有记忆返回空串。 */
+    /** 拼进 prompt 的语境段：当前对象的背景 + 最近的时间线（没有时间线就用旧的轮次记录）。 */
     fun memoryBlock(ctx: Context): String {
         val s = cache(ctx).getString(K_SNAP, null) ?: return ""
         return runCatching {
@@ -128,16 +163,33 @@ object CloudMemory {
                 sb.append(listOf(addr, notes).filter { it.isNotBlank() }.joinToString("；"))
                 sb.append("\n\n")
             }
-            val hist = p.optJSONArray("history")
-            if (hist != null && hist.length() > 0) {
-                sb.append("最近对话：\n")
-                val from = maxOf(0, hist.length() - 6)
-                var n = 0
-                for (i in from until hist.length()) {
-                    val h = hist.optJSONObject(i) ?: continue
-                    n++
-                    sb.append(n).append(". 对方：").append(h.optString("them", ""))
-                        .append(" ｜ 我回：").append(h.optString("mine", "")).append("\n")
+            val log = p.optJSONArray("log")
+            if (log != null && log.length() > 0) {
+                // 自动攒下来的时间线：每次悬浮球读到的屏幕对话、勾选的消息、点过的回复都在里面。
+                sb.append("【最近的聊天记录（按时间顺序，据此保持上下文连贯，别重复已经说过的话；对方=ta说的，我=我回的，屏幕=从屏幕上读到但分不清是谁的）】\n")
+                val from = maxOf(0, log.length() - LOG_FEED)
+                for (i in from until log.length()) {
+                    val e = log.optJSONObject(i) ?: continue
+                    val side = when (e.optString("side", "")) {
+                        "them" -> "对方"
+                        "me" -> "我"
+                        else -> "屏幕"
+                    }
+                    sb.append(side).append("：").append(e.optString("text", "")).append("\n")
+                }
+                sb.append("\n")
+            } else {
+                val hist = p.optJSONArray("history")
+                if (hist != null && hist.length() > 0) {
+                    sb.append("最近对话：\n")
+                    val from = maxOf(0, hist.length() - 6)
+                    var n = 0
+                    for (i in from until hist.length()) {
+                        val h = hist.optJSONObject(i) ?: continue
+                        n++
+                        sb.append(n).append(". 对方：").append(h.optString("them", ""))
+                            .append(" ｜ 我回：").append(h.optString("mine", "")).append("\n")
+                    }
                 }
             }
             sb.toString().trim()
@@ -411,11 +463,112 @@ object CloudMemory {
             true
         }
 
+    // ---------------------------------------------------------------- 复制账本 / 对话时间线
+
+    /** 本机记下的历次复制（新的在前）。 */
+    fun clipsOf(ctx: Context): List<String> = runCatching {
+        val arr = loadSnap(ctx).optJSONArray("clips") ?: return@runCatching emptyList()
+        val out = ArrayList<String>(arr.length())
+        for (i in arr.length() - 1 downTo 0) arr.optString(i, "").takeIf { it.isNotBlank() }?.let { out.add(it) }
+        out
+    }.getOrDefault(emptyList())
+
+    /**
+     * 把这次从系统剪贴板读到的内容记进「复制账本」，返回记完之后的全部账本（新→旧）。
+     *
+     * Android 10+ 只给「当前那一条」剪贴板，系统没有给 app 读剪贴板历史的接口；
+     * 想要"历次复制都在那儿让你勾"，只能自己攒：每读一次记一次。先改本机缓存立刻返回，
+     * 云端推送放后台，不挡面板显示。
+     */
+    suspend fun rememberClips(ctx: Context, prefs: PreferencesManager, texts: List<String>): List<String> =
+        withContext(Dispatchers.IO) {
+            val fresh = texts.map { it.trim() }.filter { it.isNotBlank() }
+            if (fresh.isNotEmpty()) {
+                val saved = editSnap(ctx) { snap ->
+                    val list = ArrayList<String>()
+                    val arr = snap.optJSONArray("clips")
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        arr.optString(i, "").takeIf { it.isNotBlank() }?.let { list.add(it) }
+                    }
+                    for (t in fresh) { list.remove(t); list.add(t) }   // 挪到最后 = 最新
+                    while (list.size > CLIPS_MAX) list.removeAt(0)
+                    val out = JSONArray()
+                    for (s in list) out.put(s)
+                    snap.put("clips", out)
+                    true
+                }
+                if (saved != null) pushAsync(ctx, prefs, saved.first, saved.second)
+            }
+            clipsOf(ctx)
+        }
+
+    /** 当前对象的时间线：[{side, text, ts}]，side = them / me / screen。 */
+    fun logOf(ctx: Context, name: String? = null): List<Triple<String, String, Long>> = runCatching {
+        val snap = loadSnap(ctx)
+        val p = if (name.isNullOrBlank()) pickPerson(snap) else findPerson(snap, name) ?: pickPerson(snap)
+        val arr = p?.optJSONArray("log") ?: return@runCatching emptyList()
+        val out = ArrayList<Triple<String, String, Long>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val t = o.optString("text", "").trim()
+            if (t.isNotEmpty()) out.add(Triple(o.optString("side", "screen"), t, o.optLong("ts", 0L)))
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    /**
+     * 把读到/选中的对话追加进当前对象的时间线（自动记忆），返回时间线总条数。
+     *
+     * entries 的 side：them（对方）/ me（我）/ screen（分不清谁说的）。同一段文字已经在
+     * 时间线里就不再重复记——反复读同一屏不会越堆越多。
+     */
+    suspend fun appendLog(ctx: Context, prefs: PreferencesManager, entries: List<Pair<String, String>>): Int =
+        withContext(Dispatchers.IO) {
+            val norm = entries.mapNotNull { (side, text) ->
+                val t = text.replace(Regex("\\s+"), " ").trim()
+                if (t.isEmpty()) null else side to t
+            }
+            if (norm.isNotEmpty()) {
+                val saved = editSnap(ctx) { snap ->
+                    val people = snap.optJSONArray("people") ?: JSONArray().also { snap.put("people", it) }
+                    var per = pickPerson(snap)
+                    if (per == null) {
+                        per = JSONObject().put("name", "默认").put("address", "").put("notes", "")
+                            .put("history", JSONArray()).put("favs", JSONArray())
+                        people.put(per)
+                        snap.put("current", "默认")
+                    }
+                    val log = per.optJSONArray("log") ?: JSONArray().also { per.put("log", it) }
+                    val known = HashSet<String>()
+                    for (i in 0 until log.length()) {
+                        val o = log.optJSONObject(i) ?: continue
+                        known.add(o.optString("side", "") + "\u0001" + o.optString("text", ""))
+                    }
+                    val now = System.currentTimeMillis()
+                    var added = 0
+                    for ((side, text) in norm) {
+                        if (!known.add(side + "\u0001" + text)) continue
+                        log.put(JSONObject().put("side", side).put("text", text).put("ts", now + added))
+                        added++
+                    }
+                    if (added == 0) return@editSnap false
+                    if (log.length() > LOG_MAX) {
+                        val kept = JSONArray()
+                        for (i in log.length() - LOG_MAX until log.length()) kept.put(log.get(i))
+                        per.put("log", kept)
+                    }
+                    true
+                }
+                if (saved != null) pushAsync(ctx, prefs, saved.first, saved.second)
+            }
+            logOf(ctx).size
+        }
+
     // ---------------------------------------------------------------- write back
 
     /** 点选一条回复后，把这一轮（对方说的 + 我发的）追加进当前对象的历史并推回去。 */
-    suspend fun recordRound(ctx: Context, prefs: PreferencesManager, them: String, mine: String): Boolean =
-        withContext(Dispatchers.IO) {
+    suspend fun recordRound(ctx: Context, prefs: PreferencesManager, them: String, mine: String): Boolean {
+        val ok = withContext(Dispatchers.IO) {
             if (them.isBlank() || mine.isBlank()) return@withContext false
             runCatching {
                 val snap = cache(ctx).getString(K_SNAP, null)?.let { JSONObject(it) } ?: JSONObject()
@@ -439,8 +592,13 @@ object CloudMemory {
                 if (!snap.has("v")) snap.put("v", 1)
                 cache(ctx).edit().putString(K_SNAP, snap.toString()).apply()
                 push(ctx, prefs, snap, savedAt)
+                true
             }.getOrDefault(false)
         }
+        // 同一轮也进时间线：对方这句 + 我回的这句，下次生成时模型能接上。
+        if (ok) appendLog(ctx, prefs, listOf("them" to them, "me" to mine))
+        return ok
+    }
 
     private fun push(ctx: Context, prefs: PreferencesManager, snap: JSONObject, savedAt: Long): Boolean {
         val token = prefs.getGhToken().trim()
@@ -524,9 +682,26 @@ object CloudMemory {
         }.getOrDefault(false)
     }
 
-    /** 把 local 的 people（同名对象的历史/收藏取并集）并进 remote，避免冲突时丢任何一边。 */
+    /** 把 local 的 people（同名对象的历史/收藏/时间线取并集）和复制账本并进 remote，避免冲突时丢任何一边。 */
     private fun mergePeople(remote: JSONObject, local: JSONObject) {
-        val rp = remote.optJSONArray("people") ?: JSONArray()
+        // 复制账本是全局一份（不跟对象走），先并它——local 可能没有 people 但有账本。
+        val lc = local.optJSONArray("clips")
+        val rc = remote.optJSONArray("clips")
+        if (lc != null) {
+            val merged = ArrayList<String>()
+            for (arr in listOf(rc, lc)) {
+                if (arr == null) continue
+                for (i in 0 until arr.length()) {
+                    arr.optString(i, "").takeIf { it.isNotBlank() }?.let { if (it !in merged) merged.add(it) }
+                }
+            }
+            if (merged.size > CLIPS_MAX) merged.subList(0, merged.size - CLIPS_MAX).clear()
+            val out = JSONArray()
+            for (s in merged) out.put(s)
+            remote.put("clips", out)
+        }
+
+        val rp = remote.optJSONArray("people") ?: JSONArray().also { remote.put("people", it) }
         val lp = local.optJSONArray("people") ?: return
         for (i in 0 until lp.length()) {
             val a = lp.optJSONObject(i) ?: continue
@@ -542,7 +717,28 @@ object CloudMemory {
             if (hit.optString("notes").isBlank() && a.optString("notes").isNotBlank()) hit.put("notes", a.optString("notes"))
             hit.put("history", unionHist(hit.optJSONArray("history"), a.optJSONArray("history")))
             hit.put("favs", unionFavs(hit.optJSONArray("favs"), a.optJSONArray("favs")))
+            hit.put("log", unionLog(hit.optJSONArray("log"), a.optJSONArray("log")))
         }
+    }
+
+    /** 时间线取并集：按 side+text 去重，按 ts 排序，只留最近 LOG_MAX 条。 */
+    private fun unionLog(x: JSONArray?, y: JSONArray?): JSONArray {
+        val seen = HashSet<String>()
+        val list = ArrayList<JSONObject>()
+        for (arr in listOf(x, y)) {
+            if (arr == null) continue
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val key = o.optString("side", "") + "\u0001" + o.optString("text", "")
+                if (o.optString("text", "").isBlank()) continue
+                if (seen.add(key)) list.add(o)
+            }
+        }
+        list.sortBy { it.optLong("ts", 0L) }
+        val out = JSONArray()
+        val from = maxOf(0, list.size - LOG_MAX)
+        for (i in from until list.size) out.put(list[i])
+        return out
     }
 
     private fun unionHist(x: JSONArray?, y: JSONArray?): JSONArray {

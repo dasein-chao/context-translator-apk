@@ -834,7 +834,7 @@ fun ContentPickerPanel(
                     Box(modifier = Modifier.height(8.dp))
                 }
                 if (clip.isNotEmpty()) {
-                    PickerSectionTitle("剪贴板里的（长按多选复制时这里会有好几条）")
+                    PickerSectionTitle("剪贴板里的（最上面是刚复制的，往下都是以前复制过的）")
                     clip.forEach { c -> CandidateRow(c, c.text in checked) { onToggle(c.text) } }
                     Box(modifier = Modifier.height(8.dp))
                 }

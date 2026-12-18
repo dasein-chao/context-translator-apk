@@ -844,17 +844,41 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         pickerScreenLoading = false
         expandWindow()
 
-        // 读剪贴板：一次读出全部条目（不是只有最近那一条）。
-        // Android 10+ 后台读剪贴板要靠焦点，得等一小会儿，所以是异步的。
+        // 读剪贴板：当前条目 + 自己攒的「复制账本」（历次复制过的内容）一起摆出来让用户勾。
+        // Android 10+ 只给当前那一条，系统没有读剪贴板历史的接口，所以账本只能
+        // 自己攒：每读一次记一次，用几次之后历次复制的都在这里。
+        // 后台读剪贴板要靠焦点，得等一小会儿，所以是异步的。
         readClipboardItems { items ->
-            pickerClip = ContentPicker.fromClipboard(items)
-            pickerClipLoading = false
-            if (pickerClip.isEmpty()) {
-                pickerNotice = "剪贴板里没有内容。先在聊天里长按复制对方的话" +
-                    "（可以多选，一次复制好几条），再点悬浮球；" +
-                    "或者点下面的「读屏幕上的消息」。"
+            val ctx = applicationContext
+            scope.launch {
+                val ledger = withContext(Dispatchers.IO) {
+                    runCatching { CloudMemory.rememberClips(ctx, prefs, items) }.getOrDefault(items)
+                }
+                pickerClip = ContentPicker.fromClipboard(ledger.take(20))
+                pickerClipLoading = false
+                if (pickerClip.isEmpty()) {
+                    pickerNotice = "剪贴板里没有内容。先在聊天里长按复制对方的话" +
+                        "（可以多选，一次复制好几条），再点悬浮球；" +
+                        "或者点下面的「读屏幕上的消息」。"
+                }
             }
         }
+    }
+
+    /** 屏幕上读到的对话（对方+我）顺手记进当前对象的时间线，下次生成带着上下文。 */
+    private fun rememberScreen(cands: List<Candidate>) {
+        val entries = cands.mapNotNull { c ->
+            val t = c.text.trim()
+            if (t.isEmpty()) null
+            else when {
+                c.mine || c.tag == ContentPicker.TAG_MINE -> "me" to t
+                c.tag == ContentPicker.TAG_OPPONENT -> "them" to t
+                else -> "screen" to t
+            }
+        }
+        if (entries.isEmpty()) return
+        val ctx = applicationContext
+        scope.launch { runCatching { CloudMemory.appendLog(ctx, prefs, entries) } }
     }
 
     /**
@@ -940,6 +964,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         if (acc.isNotEmpty()) {
             pickerScreen = ContentPicker.merge(listOf(pickerScreen, acc))
             pickerScreenLoading = false
+            rememberScreen(acc)
             return
         }
 
@@ -973,6 +998,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             )
             pickerScreen = ContentPicker.merge(listOf(pickerScreen, cands))
             pickerScreenLoading = false
+            rememberScreen(cands)
             if (cands.isEmpty()) {
                 pickerNotice = runCatching { svc.readScreenHint() }.getOrNull()
                     ?: "没从画面上认出文字。往上滚一点让对方的话露出来，再点一次。"
@@ -988,6 +1014,15 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
             return
         }
         val text = ContentPicker.join(selected)
+        // 你勾选的内容记进这个对象的时间线（已经记过的不重复记）；下次生成能接上上下文。
+        val ctx = applicationContext
+        scope.launch {
+            runCatching {
+                CloudMemory.appendLog(ctx, prefs, selected.map {
+                    (if (it.mine) "me" else "them") to it.text
+                })
+            }
+        }
         pickerOpen = false
         pickerClip = emptyList()
         pickerScreen = emptyList()
