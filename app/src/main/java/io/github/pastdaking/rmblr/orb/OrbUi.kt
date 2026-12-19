@@ -856,27 +856,39 @@ fun ContentPickerPanel(
 
             Box(modifier = Modifier.height(10.dp))
 
-            // 底部操作条固定在卡片底部，够得着。
+            // 快捷操作一行：全选 / 清空 / 读屏幕，都做成有底的胶囊，点击区不低于 40dp。
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 PickerSmallAction("全选") { onSetAll(true) }
+                Box(modifier = Modifier.width(8.dp))
                 PickerSmallAction("清空") { onSetAll(false) }
+                Box(modifier = Modifier.width(8.dp))
                 PickerSmallAction("读屏幕上的消息", onAddScreen)
-                Box(modifier = Modifier.weight(1f))
-                Text(
-                    text = if (checked.isEmpty()) "先勾几条" else "翻译选中的 ${checked.size} 条",
-                    color = if (checked.isEmpty()) TextMid else Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(CutCornerShape(10.dp))
-                        .background(if (checked.isEmpty()) Raised else Accent)
-                        .clickable(enabled = checked.isNotEmpty()) { onConfirm() }
-                        .padding(horizontal = 14.dp, vertical = 11.dp)
-                )
             }
+            Box(modifier = Modifier.height(10.dp))
+
+            // 主按钮占满整行：不用瞄着点，按下去就是翻译。
+            val mainLabel = when {
+                checked.isEmpty() -> "先勾要翻的内容"
+                checked.size == 1 -> "翻译这条"
+                else -> "翻译选中的 ${checked.size} 条"
+            }
+            Text(
+                text = mainLabel,
+                color = if (checked.isEmpty()) TextMid else Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clip(CutCornerShape(12.dp))
+                    .background(if (checked.isEmpty()) Raised else Accent)
+                    .clickable(enabled = checked.isNotEmpty()) { onConfirm() }
+                    .padding(horizontal = 16.dp, vertical = 15.dp)
+            )
         }
     }
 }
@@ -897,17 +909,17 @@ private fun CandidateRow(c: Candidate, on: Boolean, onToggle: () -> Unit) {
             .clip(CutCornerShape(10.dp))
             .background(if (on) Accent.copy(alpha = 0.16f) else Raised)
             .clickable { onToggle() }
-            .padding(horizontal = 10.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(24.dp)
-                .clip(CutCornerShape(6.dp))
+                .size(28.dp)
+                .clip(CutCornerShape(7.dp))
                 .background(if (on) Accent else Color.Transparent)
-                .border(1.dp, if (on) Accent else Line, CutCornerShape(6.dp))
+                .border(1.5.dp, if (on) Accent else Line, CutCornerShape(7.dp))
         ) {
-            if (on) Text("✓", color = Color.White, fontSize = 13.sp)
+            if (on) Text("✓", color = Color.White, fontSize = 15.sp)
         }
         Box(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -933,12 +945,14 @@ private fun PickerSmallAction(label: String, onClick: () -> Unit) {
     Text(
         text = label,
         color = Accent,
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier
-            .clip(CutCornerShape(8.dp))
+            .heightIn(min = 40.dp)
+            .clip(CutCornerShape(10.dp))
+            .background(Raised)
             .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     )
 }
 

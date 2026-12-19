@@ -68,6 +68,27 @@ object ContentPicker {
     }
 
     /**
+     * 点开面板时默认勾好哪几条。
+     *
+     * 用户刚复制了什么，要翻的就是什么——让他打开面板后再从一堆历史里找出来重新点一遍，
+     * 是把最常做的事变成两步。所以「这次从系统剪贴板刚读到的那几条」默认勾上；
+     * 历史账本里的旧条目只摆在下面，不替他勾（勾旧的是替用户猜）。
+     * 这次读到的为空（或一条都对不上）就不勾，让用户自己点。
+     */
+    fun defaultChecked(candidates: List<Candidate>, fresh: List<String>): Set<String> {
+        val want = fresh
+            .flatMap { it.split('\n') }
+            .map { it.replace(Regex("[ \\t\\u00a0]+"), " ").trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        if (want.isEmpty()) return emptySet()
+        return candidates
+            .filter { it.tag == TAG_CLIPBOARD && it.text in want }
+            .map { it.text }
+            .toSet()
+    }
+
+    /**
      * 屏幕上的气泡块 → 候选，带「对方 / 我」的标记。
      *
      * 不替用户做过滤：界面上有的东西都摆出来，标清楚是谁说的，勾不勾由用户决定。

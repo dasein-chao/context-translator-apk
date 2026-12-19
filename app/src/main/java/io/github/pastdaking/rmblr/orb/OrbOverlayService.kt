@@ -216,6 +216,13 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
     private var pickerScreen by mutableStateOf<List<Candidate>>(emptyList())
     /** 勾中的内容。用文本记，不用 id——候选列表会随"再读一次屏"重排，id 会漂。 */
     private var pickerChecked by mutableStateOf<Set<String>>(emptySet())
+    /**
+     * 用户这次打开面板后有没有亲手动过勾选。
+     *
+     * 默认勾好刚复制的几条之后，历史账本还要几百毫秒才读回来。账本回来时若用户
+     * 已经自己点过了，就不能再用默认值把他的勾选冲掉。
+     */
+    private var pickerTouched = false
     /** 正在读剪贴板（要等焦点，160ms 左右）。 */
     private var pickerClipLoading by mutableStateOf(false)
     /** 正在读屏幕（截屏 OCR 可能要一两秒）。 */
@@ -839,6 +846,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         pickerClip = emptyList()
         pickerScreen = emptyList()
         pickerChecked = emptySet()
+        pickerTouched = false
         pickerNotice = null
         pickerClipLoading = true
         pickerScreenLoading = false
@@ -848,15 +856,28 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         // Android 10+ 只给当前那一条，系统没有读剪贴板历史的接口，所以账本只能
         // 自己攒：每读一次记一次，用几次之后历次复制的都在这里。
         // 后台读剪贴板要靠焦点，得等一小会儿，所以是异步的。
+        //
+        // 面板一开就要能用：先用这次刚读到的那几条立刻铺上去并默认勾好（点一下主按钮
+        // 就翻），账本在后台读，回来后再把历次条目补在下面。
         readClipboardItems { items ->
+            val fresh = ContentPicker.fromClipboard(items)
+            if (pickerOpen && fresh.isNotEmpty()) {
+                pickerClip = fresh
+                pickerChecked = ContentPicker.defaultChecked(fresh, items)
+                pickerClipLoading = false
+            }
             val ctx = applicationContext
             scope.launch {
                 val ledger = withContext(Dispatchers.IO) {
                     runCatching { CloudMemory.rememberClips(ctx, prefs, items) }.getOrDefault(items)
                 }
-                pickerClip = ContentPicker.fromClipboard(ledger.take(20))
+                if (!pickerOpen) return@launch
+                val cands = ContentPicker.fromClipboard(ledger.take(20))
+                pickerClip = cands
+                // 用户在账本回来前已经自己点过勾选 → 保留他的，不拿默认值覆盖。
+                if (!pickerTouched) pickerChecked = ContentPicker.defaultChecked(cands, items)
                 pickerClipLoading = false
-                if (pickerClip.isEmpty()) {
+                if (cands.isEmpty()) {
                     pickerNotice = "剪贴板里没有内容。先在聊天里长按复制对方的话" +
                         "（可以多选，一次复制好几条），再点悬浮球；" +
                         "或者点下面的「读屏幕上的消息」。"
@@ -931,11 +952,13 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
 
     /** 勾一条 / 取消勾一条。勾选状态按文本记：候选列表会随「再读一次屏」重排，序号会漂。 */
     private fun togglePick(text: String) {
+        pickerTouched = true
         pickerChecked = if (text in pickerChecked) pickerChecked - text else pickerChecked + text
     }
 
     /** 全选 / 清空。 */
     private fun setAllPicks(on: Boolean) {
+        pickerTouched = true
         pickerChecked = if (on) pickerCandidates.map { it.text }.toSet() else emptySet()
     }
 
@@ -1027,6 +1050,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         pickerClip = emptyList()
         pickerScreen = emptyList()
         pickerChecked = emptySet()
+        pickerTouched = false
         pickerNotice = null
         pickerClipLoading = false
         pickerScreenLoading = false
@@ -1059,6 +1083,7 @@ class OrbOverlayService : Service(), LifecycleOwner, ViewModelStoreOwner, SavedS
         pickerClip = emptyList()
         pickerScreen = emptyList()
         pickerChecked = emptySet()
+        pickerTouched = false
         pickerNotice = null
         pickerClipLoading = false
         pickerScreenLoading = false

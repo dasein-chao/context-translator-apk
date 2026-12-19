@@ -68,6 +68,50 @@ class ContentPickerTest {
         assertEquals("a b", c[0].text)
     }
 
+    // ---------------------------------------------------------------- 默认勾选
+
+    @Test
+    fun `刚复制的那条默认勾好历史的不勾`() {
+        // 账本顺序：新→旧。刚复制的是第一条，其余是以前复制过的。
+        val c = ContentPicker.fromClipboard(listOf("hello there", "old one", "older two"))
+        val checked = ContentPicker.defaultChecked(c, listOf("hello there"))
+        assertEquals(setOf("hello there"), checked)
+    }
+
+    @Test
+    fun `多选一起复制的好几条全默认勾上`() {
+        // 长按多选复制两条 → 剪贴板里两条都算这次刚复制的。
+        val c = ContentPicker.fromClipboard(listOf("first msg", "second msg", "old msg"))
+        val checked = ContentPicker.defaultChecked(c, listOf("first msg", "second msg"))
+        assertEquals(setOf("first msg", "second msg"), checked)
+    }
+
+    @Test
+    fun `一条里带换行拆出的每行都默认勾上`() {
+        val c = ContentPicker.fromClipboard(listOf("line one\nline two", "old"))
+        val checked = ContentPicker.defaultChecked(c, listOf("line one\nline two"))
+        assertEquals(setOf("line one", "line two"), checked)
+    }
+
+    @Test
+    fun `刚复制的内容带多余空白也认得出来`() {
+        val c = ContentPicker.fromClipboard(listOf("hello   world"))
+        val checked = ContentPicker.defaultChecked(c, listOf("  hello \t world  "))
+        assertEquals(setOf("hello world"), checked)
+    }
+
+    @Test
+    fun `这次没读到内容就一条也不默认勾`() {
+        val c = ContentPicker.fromClipboard(listOf("old one", "old two"))
+        assertTrue(ContentPicker.defaultChecked(c, emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `对不上任何候选就不默认勾`() {
+        val c = ContentPicker.fromClipboard(listOf("a", "b"))
+        assertTrue(ContentPicker.defaultChecked(c, listOf("not in list")).isEmpty())
+    }
+
     // ---------------------------------------------------------------- 屏幕
 
     @Test
